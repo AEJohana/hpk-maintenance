@@ -584,4 +584,105 @@ class PpmModuleTest extends TestCase
             ->assertSee('Riwayat Permohonan Perbaikan (PPM)')
             ->assertSee('Buat Permohonan Perbaikan (PPM)');
     }
+
+    public function test_compact_ui_signature_toggle_inline_pad_and_dual_print_formats_with_qr(): void
+    {
+        $pemohon = $this->makeUser(['ppm_request'], false, $this->branch->id, $this->dept->id, 'Operator');
+        $kepalaFungsi = $this->makeUser(['ppm_function_head'], false, $this->branch->id, $this->dept->id, 'Kepala Fungsi');
+        $maintenance = $this->makeUser(['ppm_maintenance'], false, $this->branch->id, null, 'Teknisi');
+        $otherBranch = Branch::create(['name' => 'Cabang Eksternal']);
+        $foreignMaint = $this->makeUser(['ppm_maintenance'], false, $otherBranch->id, null, 'Teknisi Lain');
+
+        // Form create memakai kanvas TTD inline langsung tanpa popup
+        $this->actingAs($pemohon)
+            ->get(route('ppm.create'))
+            ->assertOk()
+            ->assertSee('signature-canvas', false)
+            ->assertDontSee('Buka Papan TTD')
+            ->assertDontSee('—');
+
+        // Buat PPM + proses hingga dikerjakan Maintenance
+        $this->actingAs($pemohon)->post(route('ppm.store'), [
+            'machine_id' => $this->machine->id,
+            'machine_name' => 'GMAW',
+            'machine_code' => 'GMAW-003',
+            'department_id' => $this->dept->id,
+            'section_name' => 'Produksi',
+            'location_id' => $this->loc->id,
+            'sub_section_name' => 'Line 1 Body 4',
+            'broken_date' => '2026-11-27',
+            'broken_time' => '08:00',
+            'urgency' => 'mendesak',
+            'damage_description' => 'Trafo las panas berlebih',
+            'signature' => $this->validSignatureDataUrl(),
+        ])->assertRedirect();
+
+        $ppm = RepairRequest::firstOrFail();
+
+        // Kepala Fungsi melihat kanvas TTD inline & TTD pemohon tersembunyi di balik Lihat TTD
+        $this->actingAs($kepalaFungsi)
+            ->get(route('ppm.show', $ppm))
+            ->assertOk()
+            ->assertSee('signature-canvas', false)
+            ->assertDontSee('Buka Papan TTD')
+            ->assertSee('Lihat TTD')
+            ->assertSee('Lihat Semua TTD (1)')
+            ->assertSee('data-sig-panel hidden', false)
+            ->assertSee('Cetak Ringkas (1/2 A4)')
+            ->assertSee('Cetak Lengkap (A4)')
+            ->assertDontSee('—');
+
+        $this->actingAs($kepalaFungsi)->post(route('ppm.know', $ppm), [
+            'decision' => 'approved',
+            'signature' => $this->validSignatureDataUrl(),
+        ])->assertRedirect();
+
+        $this->actingAs($maintenance)->post(route('ppm.receive', $ppm), [
+            'received_date' => '2026-11-27',
+            'received_time' => '08:45',
+            'signature' => $this->validSignatureDataUrl(),
+        ])->assertRedirect();
+
+        $this->actingAs($maintenance)->post(route('ppm.work', $ppm), [
+            'repair_action' => 'TINDAKAN-INTERNAL-GANTI-KIPAS-TRAFO',
+            'technicians' => [['technician_name' => 'TEKNISI-RAHASIA-01', 'role_note' => 'Lead']],
+            'parts' => [['part_name' => 'FAN-COOLING-INTERNAL', 'specification' => '220V', 'quantity' => 1, 'unit' => 'pcs']],
+        ])->assertRedirect();
+
+        // Maintenance melihat format cetak 1/2 A4 lengkap dengan QR menuju cetak A4 & detail Section 2
+        $compactMaint = $this->actingAs($maintenance)->get(route('ppm.print-compact', $ppm));
+        $compactMaint->assertOk()
+            ->assertSee('ARSIP RAK MAINTENANCE (1/2 A4)')
+            ->assertSee('<svg', false)
+            ->assertSee(route('ppm.print', $ppm))
+            ->assertSee('TINDAKAN-INTERNAL-GANTI-KIPAS-TRAFO')
+            ->assertSee('TEKNISI-RAHASIA-01')
+            ->assertSee('FAN-COOLING-INTERNAL')
+            ->assertDontSee('—');
+
+        // Format cetak A4 lama tetap utuh & menyediakan tautan ke Format Ringkas (1/2 A4)
+        $this->actingAs($maintenance)
+            ->get(route('ppm.print', $ppm))
+            ->assertOk()
+            ->assertSee('PERMOHONAN PERBAIKAN MESIN / ALAT (PPM)')
+            ->assertSee('Format Ringkas (1/2 A4)')
+            ->assertSee(route('ppm.print-compact', $ppm))
+            ->assertDontSee('—');
+
+        // Pemohon melihat format cetak 1/2 A4 dengan QR tetapi Section 2 tetap tersembunyi
+        $compactRequester = $this->actingAs($pemohon)->get(route('ppm.print-compact', $ppm));
+        $compactRequester->assertOk()
+            ->assertSee('<svg', false)
+            ->assertSee(route('ppm.print', $ppm))
+            ->assertSee('Trafo las panas berlebih')
+            ->assertDontSee('TINDAKAN-INTERNAL-GANTI-KIPAS-TRAFO')
+            ->assertDontSee('TEKNISI-RAHASIA-01')
+            ->assertDontSee('FAN-COOLING-INTERNAL')
+            ->assertDontSee('3. Diterima MTC');
+
+        // Branch isolation berlaku untuk print-compact (404 untuk cabang lain)
+        $this->actingAs($foreignMaint)
+            ->get(route('ppm.print-compact', $ppm))
+            ->assertNotFound();
+    }
 }

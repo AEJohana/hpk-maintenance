@@ -573,6 +573,23 @@ class PpmController extends Controller
         ]);
     }
 
+    public function printCompact(RepairRequest $repairRequest)
+    {
+        $this->authorizeView($repairRequest);
+
+        $repairRequest->load(['department', 'location', 'machine', 'technicians', 'parts']);
+        $canViewMaintenanceSection = RepairRequest::canViewMaintenanceSection(auth()->user());
+        $fullPrintUrl = route('ppm.print', $repairRequest);
+        $qrSvg = $repairRequest->getPrintQrSvg(116);
+
+        return view('ppm.print-compact', [
+            'ppm' => $repairRequest,
+            'canViewMaintenanceSection' => $canViewMaintenanceSection,
+            'fullPrintUrl' => $fullPrintUrl,
+            'qrSvg' => $qrSvg,
+        ]);
+    }
+
     public function signature(RepairRequest $repairRequest, string $slot)
     {
         $this->authorizeView($repairRequest);

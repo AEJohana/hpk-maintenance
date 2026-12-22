@@ -1,6 +1,6 @@
 (() => {
     // -------------------------------------------------------------------------
-    // 1. Signature Pad (Pointer Events — mendukung mouse, stylus & sentuhan HP)
+    // 1. Signature Pad Inline (Pointer Events — mouse, stylus & sentuhan HP)
     // -------------------------------------------------------------------------
     const initSignaturePad = (container) => {
         const canvas = container.querySelector('.signature-canvas');
@@ -120,6 +120,50 @@
     document.querySelectorAll('[data-signature-pad]').forEach(initSignaturePad);
 
     // -------------------------------------------------------------------------
+    // 1b. Toggle Lihat / Sembunyikan TTD Tersimpan (Per Item & Semua TTD)
+    // -------------------------------------------------------------------------
+    const sigToggleButtons = Array.from(document.querySelectorAll('[data-sig-toggle]'));
+    const masterToggleBtn = document.querySelector('[data-sig-toggle-all]');
+
+    const setSignatureVisibility = (btn, visible) => {
+        const viewer = btn.closest('[data-sig-viewer]');
+        const panel = viewer?.querySelector('[data-sig-panel]');
+        const img = viewer?.querySelector('[data-sig-img]');
+        if (!panel) return;
+
+        if (visible && img && !img.getAttribute('src') && btn.dataset.sigSrc) {
+            img.src = btn.dataset.sigSrc;
+        }
+        panel.hidden = !visible;
+        btn.setAttribute('aria-expanded', String(visible));
+        btn.textContent = visible ? 'Sembunyikan TTD' : 'Lihat TTD';
+    };
+
+    const syncMasterToggle = () => {
+        if (!masterToggleBtn || sigToggleButtons.length === 0) return;
+        const allOpen = sigToggleButtons.every((b) => b.getAttribute('aria-expanded') === 'true');
+        const total = sigToggleButtons.length;
+        masterToggleBtn.setAttribute('aria-expanded', String(allOpen));
+        masterToggleBtn.textContent = allOpen
+            ? `Sembunyikan Semua TTD (${total})`
+            : `Lihat Semua TTD (${total})`;
+    };
+
+    sigToggleButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const isOpen = btn.getAttribute('aria-expanded') === 'true';
+            setSignatureVisibility(btn, !isOpen);
+            syncMasterToggle();
+        });
+    });
+
+    masterToggleBtn?.addEventListener('click', () => {
+        const anyClosed = sigToggleButtons.some((b) => b.getAttribute('aria-expanded') !== 'true');
+        sigToggleButtons.forEach((btn) => setSignatureVisibility(btn, anyClosed));
+        syncMasterToggle();
+    });
+
+    // -------------------------------------------------------------------------
     // 2. Auto-fill Master Data & Scan QR di Form Buat PPM
     // -------------------------------------------------------------------------
     const machineSelect = document.getElementById('ppm-machine-select');
@@ -228,7 +272,7 @@
             if (locSelect && payload.location_id) locSelect.value = String(payload.location_id);
             if (subSectionNameInput && payload.location_name) subSectionNameInput.value = payload.location_name;
 
-            if (qrStatus) qrStatus.textContent = `Berhasil memilih mesin: ${payload.code} — ${payload.name}`;
+            if (qrStatus) qrStatus.textContent = `Berhasil memilih mesin: ${payload.code} · ${payload.name}`;
             stopQrCamera();
         } catch {
             if (qrStatus) qrStatus.textContent = 'Gagal mencocokkan QR mesin. Coba lagi atau pilih dari daftar.';

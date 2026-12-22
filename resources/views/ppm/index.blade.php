@@ -139,7 +139,8 @@
                         <td data-label="Aksi" role="cell">
                             <div class="table-actions">
                                 <a class="button small-btn" href="{{ route('ppm.show', $item) }}">Detail</a>
-                                <a class="button secondary small-btn" href="{{ route('ppm.print', $item) }}" target="_blank">Cetak</a>
+                                <a class="button secondary small-btn" href="{{ route('ppm.print-compact', $item) }}" target="_blank" title="Cetak Arsip Ringkas 1/2 A4 dengan QR">1/2 A4</a>
+                                <a class="button secondary small-btn" href="{{ route('ppm.print', $item) }}" target="_blank" title="Cetak Format Lengkap A4">A4</a>
                             </div>
                         </td>
                     </tr>

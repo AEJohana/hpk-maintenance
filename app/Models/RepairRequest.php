@@ -98,6 +98,17 @@ class RepairRequest extends Model
         return $column ? $this->{$column} : null;
     }
 
+    public function getPrintQrSvg(int $size = 112): string
+    {
+        $renderer = new \BaconQrCode\Renderer\ImageRenderer(
+            new \BaconQrCode\Renderer\RendererStyle\RendererStyle($size, 1),
+            new \BaconQrCode\Renderer\Image\SvgImageBackEnd()
+        );
+        $writer = new \BaconQrCode\Writer($renderer);
+
+        return $writer->writeString(route('ppm.print', $this));
+    }
+
     public function branch()
     {
         return $this->belongsTo(Branch::class);

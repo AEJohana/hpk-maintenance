@@ -1,11 +1,22 @@
 @extends('layout')
 @section('title', ($ppm->pp_number ?: 'PPM #'.$ppm->id).' · '.$ppm->machine_code)
 @section('content')
-<div class="form-back-bar" style="margin-bottom: 14px;">
+@php
+    $visibleSignedCount = collect([
+        $ppm->requested_signature_path,
+        $ppm->known_signature_path,
+        $canViewMaintenanceSection ? $ppm->received_signature_path : null,
+        $ppm->reported_signature_path,
+        $ppm->approved_signature_path,
+        $ppm->handover_signature_path,
+    ])->filter()->count();
+@endphp
+
+<div class="form-back-bar" style="margin-bottom: 10px;">
     <a href="{{ route('ppm.index') }}">← Kembali ke Daftar PPM</a>
 </div>
 
-<div class="heading">
+<div class="heading" style="margin-bottom: 14px;">
     <div>
         <small class="muted">PPM #{{ $ppm->id }}</small>
         <h1>
@@ -14,16 +25,22 @@
             @endif
             {{ $ppm->machine_name }} ({{ $ppm->machine_code }})
         </h1>
-        <p class="muted">
+        <p class="muted" style="margin: 4px 0 0;">
             Seksi: <strong>{{ $ppm->section_name }}</strong>
             @if($ppm->sub_section_name) · Sub. Seksi: <strong>{{ $ppm->sub_section_name }}</strong>@endif
-            · Dilaporkan: {{ $ppm->broken_at->format('d/m/Y H:i') }}
+            · Rusak: {{ $ppm->broken_at->format('d/m/Y H:i') }}
         </p>
     </div>
-    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
         @include('status', ['status' => $ppm->urgency])
         @include('status', ['status' => $ppm->status])
-        <a class="button secondary small-btn" href="{{ route('ppm.print', $ppm) }}" target="_blank">Cetak Form PPM</a>
+        @if($visibleSignedCount > 0)
+            <button type="button" class="button secondary small-btn" data-sig-toggle-all aria-expanded="false">
+                Lihat Semua TTD ({{ $visibleSignedCount }})
+            </button>
+        @endif
+        <a class="button small-btn" href="{{ route('ppm.print-compact', $ppm) }}" target="_blank">Cetak Ringkas (1/2 A4)</a>
+        <a class="button secondary small-btn" href="{{ route('ppm.print', $ppm) }}" target="_blank">Cetak Lengkap (A4)</a>
     </div>
 </div>
 
@@ -38,7 +55,7 @@
     ];
 @endphp
 
-<ol class="ppm-stepper" aria-label="Tahap proses PPM">
+<ol class="ppm-stepper is-compact" aria-label="Tahap proses PPM">
     @foreach($steps as $step)
         <li class="ppm-step {{ $step['done'] ? 'is-done' : ($step['active'] ? 'is-active' : '') }}">
             <span>{{ $step['label'] }}</span>
@@ -58,7 +75,7 @@
 {{-- ===================================================================== --}}
 {{-- SECTION 1: PEMOHON                                                    --}}
 {{-- ===================================================================== --}}
-<section class="card ppm-section-card">
+<section class="card ppm-section-card is-compact">
     <div class="ppm-section-header">
         <div>
             <small class="muted">Section 1</small>
@@ -80,33 +97,31 @@
 
     <div class="ppm-text-box">
         <small class="muted">Keterangan Kerusakan</small>
-        <p style="margin: 6px 0 0; white-space: pre-line;">{{ $ppm->damage_description }}</p>
+        <p style="margin: 4px 0 0; white-space: pre-line;">{{ $ppm->damage_description }}</p>
     </div>
 
-    <div class="ppm-sig-grid">
-        <div class="ppm-sig-card">
-            <small class="muted">Dibuat Oleh (Pemohon)</small>
-            @if($ppm->requested_signature_path)
-                <img class="ppm-sig-img" src="{{ route('ppm.signature', [$ppm, 'requested']) }}" alt="TTD Dibuat Oleh">
-            @endif
-            <strong>{{ $ppm->requested_by_name }}</strong>
-            <small class="muted">{{ $ppm->requested_by_position ?: 'Pemohon' }} · {{ $ppm->requested_at?->format('d/m/Y H:i') }}</small>
-        </div>
+    <div class="ppm-sig-grid is-compact">
+        @include('ppm._signature_card', [
+            'ppm' => $ppm,
+            'slot' => 'requested',
+            'title' => 'Dibuat Oleh (Pemohon)',
+            'signaturePath' => $ppm->requested_signature_path,
+            'signerName' => $ppm->requested_by_name,
+            'signerPosition' => $ppm->requested_by_position ?: 'Pemohon',
+            'signedAt' => $ppm->requested_at,
+        ])
 
-        <div class="ppm-sig-card">
-            <small class="muted">Diketahui Oleh (Kepala Fungsi)</small>
-            @if($ppm->known_signature_path)
-                <img class="ppm-sig-img" src="{{ route('ppm.signature', [$ppm, 'known']) }}" alt="TTD Diketahui Kepala Fungsi">
-                <strong>{{ $ppm->known_by_name }}</strong>
-                <small class="muted">{{ $ppm->known_by_position ?: 'Kepala Fungsi' }} · {{ $ppm->known_at?->format('d/m/Y H:i') }}</small>
-            @elseif($ppm->status === \App\Models\RepairRequest::STATUS_REJECTED)
-                <span class="badge rejected" style="margin: 12px 0;">Ditolak</span>
-                <strong>{{ $ppm->known_by_name }}</strong>
-                <small class="muted">{{ $ppm->known_at?->format('d/m/Y H:i') }}</small>
-            @else
-                <p class="muted" style="margin: 24px 0;">Menunggu persetujuan Kepala Fungsi</p>
-            @endif
-        </div>
+        @include('ppm._signature_card', [
+            'ppm' => $ppm,
+            'slot' => 'known',
+            'title' => 'Diketahui Oleh (Kepala Fungsi)',
+            'signaturePath' => $ppm->known_signature_path,
+            'signerName' => $ppm->known_by_name,
+            'signerPosition' => $ppm->known_by_position ?: 'Kepala Fungsi',
+            'signedAt' => $ppm->known_at,
+            'isRejected' => $ppm->status === \App\Models\RepairRequest::STATUS_REJECTED,
+            'waitingText' => 'Menunggu persetujuan Kepala Fungsi',
+        ])
     </div>
 
     @if($ppm->canUserKnow($user))
@@ -141,7 +156,7 @@
 {{-- SECTION 2: MAINTENANCE (Hanya tampil untuk Maintenance / Admin)       --}}
 {{-- ===================================================================== --}}
 @if($canViewMaintenanceSection)
-<section class="card ppm-section-card">
+<section class="card ppm-section-card is-compact">
     <div class="ppm-section-header">
         <div>
             <small class="muted">Section 2 · Internal Maintenance</small>
@@ -153,9 +168,9 @@
     </div>
 
     @if($ppm->status === \App\Models\RepairRequest::STATUS_WAITING_FUNCTION_HEAD)
-        <p class="muted">Menunggu persetujuan Kepala Fungsi sebelum Maintenance dapat menerima dan menerbitkan NO. P/P.</p>
+        <p class="muted" style="margin: 4px 0 0;">Menunggu persetujuan Kepala Fungsi sebelum Maintenance dapat menerima dan menerbitkan NO. P/P.</p>
     @elseif($ppm->status === \App\Models\RepairRequest::STATUS_REJECTED)
-        <p class="muted">Permohonan ini ditolak oleh Kepala Fungsi dan tidak diproses Maintenance.</p>
+        <p class="muted" style="margin: 4px 0 0;">Permohonan ini ditolak oleh Kepala Fungsi dan tidak diproses Maintenance.</p>
     @elseif($ppm->status === \App\Models\RepairRequest::STATUS_WAITING_MAINTENANCE)
         @can('ppm.receive')
             <div class="ppm-action-panel" style="margin-top: 0;">
@@ -203,23 +218,23 @@
                 </form>
             </div>
         @else
-            <p class="muted">Menunggu petugas Maintenance menerima permohonan ini dan menerbitkan NO. P/P.</p>
+            <p class="muted" style="margin: 4px 0 0;">Menunggu petugas Maintenance menerima permohonan ini dan menerbitkan NO. P/P.</p>
         @endcan
     @else
-        {{-- Sudah diterima Maintenance (in_progress, waiting_maintenance_head, waiting_handover, completed) --}}
+        {{-- Sudah diterima Maintenance --}}
         <div class="ppm-meta-grid">
             <div><small class="muted">NO. P/P</small><strong>{{ $ppm->pp_number }}</strong></div>
             <div><small class="muted">Tanggal &amp; Jam Diterima</small><strong>{{ $ppm->received_at?->format('d/m/Y · H:i') }}</strong></div>
-        </div>
-
-        <div class="ppm-sig-grid" style="grid-template-columns: minmax(0, 340px); margin-bottom: 20px;">
-            <div class="ppm-sig-card">
-                <small class="muted">Diterima dari Maintenance</small>
-                @if($ppm->received_signature_path)
-                    <img class="ppm-sig-img" src="{{ route('ppm.signature', [$ppm, 'received']) }}" alt="TTD Diterima Maintenance">
-                @endif
-                <strong>{{ $ppm->received_by_name }}</strong>
-                <small class="muted">{{ $ppm->received_by_position ?: 'Maintenance' }} · {{ $ppm->received_signed_at?->format('d/m/Y H:i') }}</small>
+            <div>
+                @include('ppm._signature_card', [
+                    'ppm' => $ppm,
+                    'slot' => 'received',
+                    'title' => 'Diterima dari Maintenance',
+                    'signaturePath' => $ppm->received_signature_path,
+                    'signerName' => $ppm->received_by_name,
+                    'signerPosition' => $ppm->received_by_position ?: 'Maintenance',
+                    'signedAt' => $ppm->received_signed_at,
+                ])
             </div>
         </div>
 
@@ -230,7 +245,7 @@
 
                 <div>
                     <div class="ppm-dynamic-header">
-                        <label style="margin:0;">Petugas Perbaikan (1–3 orang atau lebih) <span class="required">*</span></label>
+                        <label style="margin:0;">Petugas Perbaikan (1-3 orang atau lebih) <span class="required">*</span></label>
                         <button type="button" class="secondary small-btn" data-add-tech="work-tech-list">+ Tambah Petugas</button>
                     </div>
                     <div id="work-tech-list" class="ppm-dynamic-list">
@@ -291,29 +306,26 @@
                 </div>
             </form>
         @else
-            <div style="margin-bottom: 16px;">
-                <small class="muted" style="display:block; margin-bottom: 6px;">Petugas Perbaikan</small>
+            <div style="margin-bottom: 10px;">
+                <small class="muted" style="display:block; margin-bottom: 4px;">Petugas Perbaikan</small>
                 @if($ppm->technicians->isNotEmpty())
-                    <ol style="margin: 0; padding-left: 20px;">
+                    <p style="margin: 0;">
                         @foreach($ppm->technicians as $tech)
-                            <li>
-                                <strong>{{ $tech->technician_name }}</strong>
-                                @if($tech->role_note) <span class="muted">({{ $tech->role_note }})</span>@endif
-                            </li>
+                            <strong>{{ $tech->technician_name }}</strong>@if($tech->role_note) <span class="muted">({{ $tech->role_note }})</span>@endif{{ !$loop->last ? ', ' : '' }}
                         @endforeach
-                    </ol>
+                    </p>
                 @else
                     <p class="muted" style="margin:0;">-</p>
                 @endif
             </div>
 
-            <div class="ppm-text-box" style="margin-bottom: 16px;">
+            <div class="ppm-text-box">
                 <small class="muted">Tindakan Perbaikan</small>
-                <p style="margin: 6px 0 0; white-space: pre-line;">{{ $ppm->repair_action ?: '-' }}</p>
+                <p style="margin: 4px 0 0; white-space: pre-line;">{{ $ppm->repair_action ?: '-' }}</p>
             </div>
 
             <div>
-                <small class="muted" style="display:block; margin-bottom: 8px;">Spare Part yang Digunakan</small>
+                <small class="muted" style="display:block; margin-bottom: 6px;">Spare Part yang Digunakan</small>
                 <div class="table-wrap">
                     <table class="responsive-table" role="table">
                         <thead role="rowgroup">
@@ -358,7 +370,7 @@
 {{-- ===================================================================== --}}
 {{-- SECTION 3: SERAH TERIMA (Terlihat oleh Maintenance & Pemohon)         --}}
 {{-- ===================================================================== --}}
-<section class="card ppm-section-card">
+<section class="card ppm-section-card is-compact">
     <div class="ppm-section-header">
         <div>
             <small class="muted">Section 3 · Serah Terima</small>
@@ -386,11 +398,11 @@
                     </div>
 
                     <div class="ppm-consideration-box">
-                        <strong style="display:block; margin-bottom: 10px;">Pertimbangan Kerusakan</strong>
+                        <strong style="display:block; margin-bottom: 8px;">Pertimbangan Kerusakan</strong>
 
                         <div class="ppm-question-item">
-                            <p style="margin: 0 0 8px;"><strong>1.</strong> Apakah jenis kerusakan ini perlu dimasukkan ke dalam butir pemeriksaan, dengan memperhitungkan frekuensi kerusakan? <span class="required">*</span></p>
-                            <div class="row" style="margin-bottom: 8px;">
+                            <p style="margin: 0 0 6px;"><strong>1.</strong> Apakah jenis kerusakan ini perlu dimasukkan ke dalam butir pemeriksaan, dengan memperhitungkan frekuensi kerusakan? <span class="required">*</span></p>
+                            <div class="row" style="margin-bottom: 6px;">
                                 <label><input type="radio" name="add_to_checklist" value="1" @checked(old('add_to_checklist') === '1') required> Ya (Yes)</label>
                                 <label><input type="radio" name="add_to_checklist" value="0" @checked(old('add_to_checklist') === '0') required> Tidak (No)</label>
                             </div>
@@ -398,8 +410,8 @@
                         </div>
 
                         <div class="ppm-question-item">
-                            <p style="margin: 0 0 8px;"><strong>2.</strong> Apakah layak disediakan sparepart, dalam hal downtime terlalu lama dibandingkan dengan harganya? <span class="required">*</span></p>
-                            <div class="row" style="margin-bottom: 8px;">
+                            <p style="margin: 0 0 6px;"><strong>2.</strong> Apakah layak disediakan sparepart, dalam hal downtime terlalu lama dibandingkan dengan harganya? <span class="required">*</span></p>
+                            <div class="row" style="margin-bottom: 6px;">
                                 <label><input type="radio" name="provide_sparepart" value="1" @checked(old('provide_sparepart') === '1') required> Ya (Yes)</label>
                                 <label><input type="radio" name="provide_sparepart" value="0" @checked(old('provide_sparepart') === '0') required> Tidak (No)</label>
                             </div>
@@ -427,43 +439,44 @@
                 </div>
 
                 <div class="ppm-consideration-box">
-                    <strong style="display:block; margin-bottom: 10px;">Pertimbangan Kerusakan</strong>
+                    <strong style="display:block; margin-bottom: 8px;">Pertimbangan Kerusakan</strong>
                     <div class="ppm-question-item">
-                        <p style="margin: 0 0 6px;"><strong>1.</strong> Apakah jenis kerusakan ini perlu dimasukkan ke dalam butir pemeriksaan, dengan memperhitungkan frekuensi kerusakan?</p>
+                        <p style="margin: 0 0 4px;"><strong>1.</strong> Apakah jenis kerusakan ini perlu dimasukkan ke dalam butir pemeriksaan, dengan memperhitungkan frekuensi kerusakan?</p>
                         <span class="badge {{ $ppm->add_to_checklist ? 'verified' : 'draft' }}">{{ $ppm->add_to_checklist ? 'Ya (Yes)' : 'Tidak (No)' }}</span>
                         @if($ppm->add_to_checklist_note)
-                            <p class="muted" style="margin: 6px 0 0; white-space: pre-line;">{{ $ppm->add_to_checklist_note }}</p>
+                            <p class="muted" style="margin: 4px 0 0; white-space: pre-line;">{{ $ppm->add_to_checklist_note }}</p>
                         @endif
                     </div>
                     <div class="ppm-question-item">
-                        <p style="margin: 0 0 6px;"><strong>2.</strong> Apakah layak disediakan sparepart, dalam hal downtime terlalu lama dibandingkan dengan harganya?</p>
+                        <p style="margin: 0 0 4px;"><strong>2.</strong> Apakah layak disediakan sparepart, dalam hal downtime terlalu lama dibandingkan dengan harganya?</p>
                         <span class="badge {{ $ppm->provide_sparepart ? 'verified' : 'draft' }}">{{ $ppm->provide_sparepart ? 'Ya (Yes)' : 'Tidak (No)' }}</span>
                         @if($ppm->provide_sparepart_note)
-                            <p class="muted" style="margin: 6px 0 0; white-space: pre-line;">{{ $ppm->provide_sparepart_note }}</p>
+                            <p class="muted" style="margin: 4px 0 0; white-space: pre-line;">{{ $ppm->provide_sparepart_note }}</p>
                         @endif
                     </div>
                 </div>
 
-                <div class="ppm-sig-grid">
-                    <div class="ppm-sig-card">
-                        <small class="muted">Dilaporkan Oleh (Maintenance)</small>
-                        @if($ppm->reported_signature_path)
-                            <img class="ppm-sig-img" src="{{ route('ppm.signature', [$ppm, 'reported']) }}" alt="TTD Dilaporkan Oleh">
-                        @endif
-                        <strong>{{ $ppm->reported_by_name }}</strong>
-                        <small class="muted">{{ $ppm->reported_by_position ?: 'Maintenance' }} · {{ $ppm->reported_at?->format('d/m/Y H:i') }}</small>
-                    </div>
+                <div class="stack" style="gap: 8px;">
+                    @include('ppm._signature_card', [
+                        'ppm' => $ppm,
+                        'slot' => 'reported',
+                        'title' => 'Dilaporkan Oleh (Maintenance)',
+                        'signaturePath' => $ppm->reported_signature_path,
+                        'signerName' => $ppm->reported_by_name,
+                        'signerPosition' => $ppm->reported_by_position ?: 'Maintenance',
+                        'signedAt' => $ppm->reported_at,
+                    ])
 
-                    <div class="ppm-sig-card">
-                        <small class="muted">Disetujui Oleh (Kepala Maintenance)</small>
-                        @if($ppm->approved_signature_path)
-                            <img class="ppm-sig-img" src="{{ route('ppm.signature', [$ppm, 'approved']) }}" alt="TTD Kepala Maintenance">
-                            <strong>{{ $ppm->approved_by_name }}</strong>
-                            <small class="muted">{{ $ppm->approved_by_position ?: 'Kepala Maintenance' }} · {{ $ppm->approved_at?->format('d/m/Y H:i') }}</small>
-                        @else
-                            <p class="muted" style="margin: 24px 0;">Menunggu persetujuan Kepala Maintenance</p>
-                        @endif
-                    </div>
+                    @include('ppm._signature_card', [
+                        'ppm' => $ppm,
+                        'slot' => 'approved',
+                        'title' => 'Disetujui Oleh (Kepala Maintenance)',
+                        'signaturePath' => $ppm->approved_signature_path,
+                        'signerName' => $ppm->approved_by_name,
+                        'signerPosition' => $ppm->approved_by_position ?: 'Kepala Maintenance',
+                        'signedAt' => $ppm->approved_at,
+                        'waitingText' => 'Menunggu persetujuan Kepala Maintenance',
+                    ])
                 </div>
 
                 @if($ppm->status === \App\Models\RepairRequest::STATUS_WAITING_MAINTENANCE_HEAD && $user->can('ppm.approve'))
@@ -486,7 +499,7 @@
                     </div>
                 @endif
             @else
-                <p class="muted">Menunggu penyelesaian dan laporan dari bagian Maintenance.</p>
+                <p class="muted" style="margin: 4px 0 0;">Menunggu penyelesaian dan laporan dari bagian Maintenance.</p>
             @endif
         </div>
 
@@ -532,23 +545,24 @@
                     <div><small class="muted">Tanggal Diterima</small><strong>{{ $ppm->handover_received_at->format('d/m/Y') }}</strong></div>
                     <div><small class="muted">Jam Diterima</small><strong>{{ $ppm->handover_received_at->format('H:i') }}</strong></div>
                 </div>
-                <p style="margin: 0 0 12px;"><span class="badge verified">Perbaikan Selesai dan Diterima Dengan Baik</span></p>
+                <p style="margin: 0 0 10px;"><span class="badge verified">Perbaikan Selesai dan Diterima Dengan Baik</span></p>
                 @if($ppm->handover_notes)
-                    <div class="ppm-text-box" style="margin-bottom: 14px;">
+                    <div class="ppm-text-box">
                         <small class="muted">Catatan Pemohon</small>
-                        <p style="margin: 6px 0 0; white-space: pre-line;">{{ $ppm->handover_notes }}</p>
+                        <p style="margin: 4px 0 0; white-space: pre-line;">{{ $ppm->handover_notes }}</p>
                     </div>
                 @endif
-                <div class="ppm-sig-card">
-                    <small class="muted">Diterima Oleh (Pemohon)</small>
-                    @if($ppm->handover_signature_path)
-                        <img class="ppm-sig-img" src="{{ route('ppm.signature', [$ppm, 'handover']) }}" alt="TTD Diterima Oleh">
-                    @endif
-                    <strong>{{ $ppm->handover_by_name }}</strong>
-                    <small class="muted">{{ $ppm->handover_by_position ?: 'Pemohon' }} · {{ $ppm->handover_signed_at?->format('d/m/Y H:i') }}</small>
-                </div>
+                @include('ppm._signature_card', [
+                    'ppm' => $ppm,
+                    'slot' => 'handover',
+                    'title' => 'Diterima Oleh (Pemohon)',
+                    'signaturePath' => $ppm->handover_signature_path,
+                    'signerName' => $ppm->handover_by_name,
+                    'signerPosition' => $ppm->handover_by_position ?: 'Pemohon',
+                    'signedAt' => $ppm->handover_signed_at,
+                ])
             @else
-                <p class="muted">
+                <p class="muted" style="margin: 4px 0 0;">
                     @if($ppm->status === \App\Models\RepairRequest::STATUS_WAITING_HANDOVER)
                         Menunggu konfirmasi serah terima &amp; tanda tangan dari pihak Pemohon.
                     @else
@@ -560,34 +574,36 @@
     </div>
 </section>
 
-{{-- Riwayat Tindakan --}}
-<section class="card">
-    <h2>Riwayat Tindakan</h2>
-    @php
-        $actionLabels = [
-            'ppm_created' => 'PPM dibuat oleh Pemohon',
-            'ppm_known' => 'Diketahui oleh Kepala Fungsi',
-            'ppm_rejected' => 'Ditolak oleh Kepala Fungsi',
-            'ppm_received' => 'Diterima oleh Maintenance (NO. P/P terbit)',
-            'ppm_work_updated' => 'Progres perbaikan Maintenance diperbarui',
-            'ppm_reported' => 'Perbaikan dilaporkan selesai oleh Maintenance',
-            'ppm_approved' => 'Penyelesaian disetujui oleh Kepala Maintenance',
-            'ppm_completed' => 'Serah terima dikonfirmasi oleh Pemohon (Selesai)',
-        ];
-    @endphp
-    @forelse($logs as $log)
-        <div class="item">
-            <strong>{{ $actionLabels[$log->action] ?? $log->action }}</strong> · {{ $log->user?->name ?? 'Sistem' }}
-            <small>{{ $log->created_at->format('d/m/Y H:i') }}</small>
-            @if($log->action === 'ppm_rejected' && !empty($log->details['reason']))
-                <p style="margin: 6px 0 0;">Alasan: {{ $log->details['reason'] }}</p>
-            @elseif($log->action === 'ppm_received' && !empty($log->details['pp_number']))
-                <p style="margin: 6px 0 0;">NO. P/P: <strong>{{ $log->details['pp_number'] }}</strong></p>
-            @endif
-        </div>
-    @empty
-        <p class="muted">Belum ada catatan riwayat.</p>
-    @endforelse
+{{-- Riwayat Tindakan (Collapsible agar halaman tetap ringkas) --}}
+<section class="card ppm-section-card is-compact">
+    <details class="ppm-history-details">
+        <summary>Riwayat Tindakan ({{ $logs->count() }} catatan)</summary>
+        @php
+            $actionLabels = [
+                'ppm_created' => 'PPM dibuat oleh Pemohon',
+                'ppm_known' => 'Diketahui oleh Kepala Fungsi',
+                'ppm_rejected' => 'Ditolak oleh Kepala Fungsi',
+                'ppm_received' => 'Diterima oleh Maintenance (NO. P/P terbit)',
+                'ppm_work_updated' => 'Progres perbaikan Maintenance diperbarui',
+                'ppm_reported' => 'Perbaikan dilaporkan selesai oleh Maintenance',
+                'ppm_approved' => 'Penyelesaian disetujui oleh Kepala Maintenance',
+                'ppm_completed' => 'Serah terima dikonfirmasi oleh Pemohon (Selesai)',
+            ];
+        @endphp
+        @forelse($logs as $log)
+            <div class="item" style="padding: 10px 0;">
+                <strong>{{ $actionLabels[$log->action] ?? $log->action }}</strong> · {{ $log->user?->name ?? 'Sistem' }}
+                <small>{{ $log->created_at->format('d/m/Y H:i') }}</small>
+                @if($log->action === 'ppm_rejected' && !empty($log->details['reason']))
+                    <p style="margin: 4px 0 0;">Alasan: {{ $log->details['reason'] }}</p>
+                @elseif($log->action === 'ppm_received' && !empty($log->details['pp_number']))
+                    <p style="margin: 4px 0 0;">NO. P/P: <strong>{{ $log->details['pp_number'] }}</strong></p>
+                @endif
+            </div>
+        @empty
+            <p class="muted" style="margin: 6px 0 0;">Belum ada catatan riwayat.</p>
+        @endforelse
+    </details>
 </section>
 @endsection
 

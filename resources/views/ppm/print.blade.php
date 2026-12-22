@@ -50,7 +50,10 @@
 <body>
 <div class="toolbar">
     <a href="{{ route('ppm.show', $ppm) }}">← Kembali ke Detail PPM</a>
-    <button type="button" onclick="window.print()">Cetak / Simpan PDF</button>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <a href="{{ route('ppm.print-compact', $ppm) }}">Format Ringkas (1/2 A4)</a>
+        <button type="button" onclick="window.print()">Cetak / Simpan PDF (A4)</button>
+    </div>
 </div>
 
 <div class="sheet">

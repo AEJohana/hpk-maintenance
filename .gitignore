@@ -1,4 +1,5 @@
 /.phpunit.cache
+/.phpunit.result.cache
 /node_modules
 /public/build
 /public/hot
@@ -6,6 +7,7 @@
 /storage/*.key
 /storage/app/backups/
 /vendor
+*.tar.gz
 .env
 .env.backup
 .env.production

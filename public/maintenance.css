@@ -1202,8 +1202,92 @@ nav[role="navigation"] span[aria-disabled="true"] { color: var(--muted); backgro
 .signature-pad-box.is-invalid { border-color: var(--ng); box-shadow: 0 0 0 3px rgb(185 28 28 / 14%); }
 .signature-pad-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
 .signature-canvas-frame { border: 1.5px dashed var(--border-control); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); }
-.signature-canvas { display: block; width: 100%; height: 168px; touch-action: none; cursor: crosshair; }
+.signature-canvas { display: block; width: 100%; height: 175px; touch-action: none; cursor: crosshair; }
 .signature-pad-footer { margin-top: 6px; }
+
+/* Compact PPM Detail Density & Hidden-by-default Signature Cards */
+.ppm-section-card.is-compact {
+    padding: 16px 18px;
+    margin-bottom: 14px;
+}
+.ppm-section-card.is-compact .ppm-section-header {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+}
+.ppm-section-card.is-compact .ppm-meta-grid {
+    gap: 8px 14px;
+    margin-bottom: 10px;
+}
+.ppm-section-card.is-compact .ppm-text-box {
+    padding: 9px 12px;
+    margin-bottom: 10px;
+}
+.ppm-stepper.is-compact {
+    gap: 6px;
+    margin-bottom: 14px;
+}
+.ppm-stepper.is-compact .ppm-step {
+    padding: 7px 8px;
+    font-size: 11.5px;
+}
+.ppm-sig-grid.is-compact {
+    gap: 10px;
+    margin-top: 10px;
+}
+.ppm-sig-compact-item {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--ground);
+    padding: 10px 12px;
+}
+.ppm-sig-compact-item.is-signed {
+    border-left: 3px solid var(--ok);
+}
+.ppm-sig-compact-item.is-rejected {
+    border-left: 3px solid var(--ng);
+}
+.ppm-sig-compact-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.ppm-sig-compact-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.ppm-sig-compact-name {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.ppm-sig-reveal {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+    text-align: center;
+    animation: fadeSlideIn .16s ease-out;
+}
+.ppm-sig-reveal .ppm-sig-img {
+    max-height: 110px;
+    margin: 0 auto;
+    display: block;
+}
+.ppm-history-details > summary {
+    cursor: pointer;
+    padding: 4px 0;
+    color: var(--navy);
+}
+.ppm-history-details[open] > summary {
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+}
 
 /* ========================================================================== */
 /* Custom Checksheet Builder (Flattened, Zero Nested Box Clutter)             */

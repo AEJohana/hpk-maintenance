@@ -81,6 +81,7 @@ Route::middleware(['auth', AccountAccess::class])->group(function () {
         Route::post('/lookup-machine', [PpmController::class, 'lookupMachine'])->name('lookup-machine');
         Route::get('/{repairRequest}', [PpmController::class, 'show'])->whereNumber('repairRequest')->name('show');
         Route::get('/{repairRequest}/print', [PpmController::class, 'print'])->whereNumber('repairRequest')->name('print');
+        Route::get('/{repairRequest}/print-compact', [PpmController::class, 'printCompact'])->whereNumber('repairRequest')->name('print-compact');
         Route::get('/{repairRequest}/signatures/{slot}', [PpmController::class, 'signature'])->whereNumber('repairRequest')->name('signature');
         Route::post('/{repairRequest}/know', [PpmController::class, 'know'])->whereNumber('repairRequest')->name('know');
         Route::post('/{repairRequest}/receive', [PpmController::class, 'receive'])->whereNumber('repairRequest')->name('receive');

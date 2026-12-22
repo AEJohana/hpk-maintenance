@@ -9,9 +9,12 @@ use App\Models\Inspection;
 use App\Models\Location;
 use App\Models\Machine;
 use App\Models\MaintenanceSchedule;
+use App\Models\TransferRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class MyAssetsTest extends TestCase
@@ -207,8 +210,69 @@ class MyAssetsTest extends TestCase
         $response = $this->actingAs($this->pic)->get(route('home'));
 
         $response->assertOk();
-        $response->assertSee('LINE TANGGUNG JAWAB SAYA');
+        $response->assertSee('Line Tanggung Jawab Saya');
         $response->assertSee('Line 1 Accesoris DT');
-        $response->assertSee('Buka Aset Line Saya →');
+        $response->assertSee('Buka Aset Line Saya');
+    }
+
+    public function test_transfer_machine_between_lines_updates_location_and_increases_target_line_assets_count(): void
+    {
+        // 1. Initial State: Joni (Line 1 Aksesoris) sees 2 machines
+        $resBefore = $this->actingAs($this->pic)->get(route('my-assets', ['location_id' => $this->lineAksesoris->id]));
+        $resBefore->assertOk();
+        $resBefore->assertSee('GMAW-ACC-01');
+        $resBefore->assertSee('GMAW-ACC-02');
+        $resBefore->assertDontSee('GMAW-SBF-01');
+
+        // 2. Machine Subframe is currently in Line 2 Subframe
+        $this->assertSame($this->lineSubframe->id, $this->machineSubframe->location_id);
+
+        // 3. Joni scans Machine Subframe via daily-check
+        $scan = $this->actingAs($this->pic)->post(route('daily.scan'), [
+            'code' => $this->machineSubframe->qr_value,
+            'lookup' => 'qr',
+        ]);
+        $scan->assertRedirect();
+        $inspection = Inspection::where('machine_id', $this->machineSubframe->id)->firstOrFail();
+
+        // 4. Joni submits the inspection (submitting from Line 1 creates transfer request)
+        Storage::fake('local');
+        $submit = $this->actingAs($this->pic)->post(route('inspections.save', $inspection), [
+            'action' => 'submit',
+            'answers' => [
+                ['value' => 'OK', 'note' => ''],
+            ],
+            'completion_photo' => UploadedFile::fake()->image('bukti-selesai.jpg', 320, 240),
+        ]);
+        $submit->assertRedirect();
+
+        // 5. Verify pending transfer request exists with correct from/to location
+        $transfer = TransferRequest::where('machine_id', $this->machineSubframe->id)->firstOrFail();
+        $this->assertSame('pending', $transfer->status);
+        $this->assertSame($this->lineSubframe->id, $transfer->from_location_id);
+        $this->assertSame($this->lineAksesoris->id, $transfer->to_location_id);
+
+        // 6. Admin visits reviews and approves the transfer
+        $reviewPage = $this->actingAs($this->admin)->get(route('reviews'));
+        $reviewPage->assertOk();
+        $reviewPage->assertSee('Permintaan perpindahan');
+        $reviewPage->assertSee('GMAW-SBF-01');
+
+        $approveResponse = $this->actingAs($this->admin)->post(route('reviews.transfer', $transfer), [
+            'decision' => 'approved',
+            'reason' => 'Mesin sudah dipindahkan ke Line Aksesoris DT',
+        ]);
+        $approveResponse->assertRedirect();
+
+        // 7. Machine location_id MUST be updated to Line 1 Aksesoris
+        $this->machineSubframe->refresh();
+        $this->assertSame($this->lineAksesoris->id, $this->machineSubframe->location_id);
+
+        // 8. Joni views my-assets: Line 1 Aksesoris now has 3 machines (increased by 1)
+        $resAfter = $this->actingAs($this->pic)->get(route('my-assets', ['location_id' => $this->lineAksesoris->id]));
+        $resAfter->assertOk();
+        $resAfter->assertSee('GMAW-ACC-01');
+        $resAfter->assertSee('GMAW-ACC-02');
+        $resAfter->assertSee('GMAW-SBF-01'); // Now visible in Line 1!
     }
 }

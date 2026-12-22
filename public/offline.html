@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0F2544">
+    <title>Koneksi Terputus · HPK Maintenance</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100dvh;
+            display: grid;
+            place-items: center;
+            padding: 20px;
+            background: #F4F6F8;
+            color: #111827;
+            font: 15px/1.55 "Segoe UI", system-ui, sans-serif;
+        }
+        .offline-card {
+            width: 100%;
+            max-width: 420px;
+            background: #FFFFFF;
+            border: 1px solid #DCE2EA;
+            border-radius: 14px;
+            overflow: hidden;
+        }
+        .offline-head {
+            background: #0F2544;
+            color: #FFFFFF;
+            padding: 20px 22px;
+            border-bottom: 4px solid #F59E0B;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .logo {
+            width: 38px;
+            height: 38px;
+            border-radius: 8px;
+            background: #19365E;
+            border: 1px solid #23436E;
+            display: grid;
+            place-items: center;
+            font-weight: 800;
+            font-size: 20px;
+            color: #FFFFFF;
+        }
+        .offline-body { padding: 22px; }
+        h1 { margin: 0 0 8px; font-size: 20px; }
+        p { margin: 0 0 18px; color: #4B5563; font-size: 14px; }
+        button {
+            width: 100%;
+            min-height: 46px;
+            border: 0;
+            border-radius: 8px;
+            background: #1D4ED8;
+            color: #FFFFFF;
+            font: 600 14px/1.3 inherit;
+            cursor: pointer;
+        }
+        button:hover { background: #1E40AF; }
+    </style>
+</head>
+<body>
+    <main class="offline-card">
+        <div class="offline-head">
+            <div class="logo" aria-hidden="true">H</div>
+            <div>
+                <strong>HPK Maintenance</strong><br>
+                <small style="color:#CBD5E1;">PT Hydraxle Perkasa</small>
+            </div>
+        </div>
+        <div class="offline-body">
+            <h1>Koneksi ke server terputus</h1>
+            <p>Pastikan perangkat Anda terhubung ke Wi-Fi / LAN pabrik, lalu tekan tombol di bawah untuk memuat ulang aplikasi.</p>
+            <button type="button" onclick="window.location.reload()">Coba Muat Ulang</button>
+        </div>
+    </main>
+</body>
+</html>

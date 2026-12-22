@@ -4,18 +4,17 @@
 
 <div class="heading">
     <div>
-        <span class="eyebrow">PENGELOLAAN ASET LINE</span>
         <h1>Aset Mesin Tanggung Jawab Saya</h1>
         <p class="muted">
-            PIC: <strong>{{ $user->name }}</strong> ({{ $user->position ?? 'Kepala Regu' }}) · 
-            Bagian: <strong>{{ $user->department?->name ?? 'Semua Bagian' }}</strong> · 
+            PIC: <strong>{{ $user->name }}</strong> ({{ $user->position ?? 'Kepala Regu' }}) ·
+            Bagian: <strong>{{ $user->department?->name ?? 'Semua Bagian' }}</strong> ·
             Line Utama: <strong>{{ $user->location?->name ?? 'Belum Ditentukan (Semua Line)' }}</strong>
         </p>
     </div>
     @if(auth()->user()->can('inspections.scan'))
         <a class="button" href="{{ route('daily') }}">
             @include('partials.icon', ['name' => 'daily'])
-            <span>+ Scan QR Kamera</span>
+            <span>Scan QR Kamera</span>
         </a>
     @endif
 </div>
@@ -42,9 +41,13 @@
         <small>Belum Diperiksa</small>
         <strong style="color: {{ $pendingCount > 0 ? '#95620c' : 'var(--muted)' }};">{{ $pendingCount }}</strong>
     </div>
+    <div class="stat">
+        <small>Standby (Tidak Beroperasi)</small>
+        <strong style="color: var(--muted);">{{ $standbyMachines->count() }}</strong>
+    </div>
 </div>
 
-<div class="alert" style="margin-bottom: 20px; border-color: #dce6fc; background: #f0f5ff; color: var(--blue-dark);">
+<div class="alert">
     @include('partials.icon', ['name' => 'daily'])
     <div>
         <strong>Verifikasi Kehadiran Fisik (Anti-Bypass QR):</strong>
@@ -62,13 +65,14 @@
                 <option value="pending" @selected($statusFilter === 'pending')>Belum Diperiksa Hari Ini ({{ $pendingCount }})</option>
                 <option value="checked" @selected($statusFilter === 'checked')>Sudah Diperiksa ({{ $checkedToday->count() }})</option>
                 <option value="ng" @selected($statusFilter === 'ng')>Ada Temuan Masalah (NG) ({{ $ngCount }})</option>
+                <option value="standby" @selected($statusFilter === 'standby')>Standby / Tidak Beroperasi ({{ $standbyMachines->count() }})</option>
             </select>
         </div>
 
         <div class="filter-group">
             <label for="filter-loc">Line / Lokasi Fisik</label>
             <select id="filter-loc" name="location_id" onchange="this.form.submit()">
-                <option value="">— Semua Line Tanggung Jawab —</option>
+                <option value="">Semua Line Tanggung Jawab</option>
                 @foreach($availableLocations as $l)
                     <option value="{{ $l->id }}" @selected($selectedLocation == $l->id)>{{ $l->area }} / {{ $l->name }}</option>
                 @endforeach
@@ -101,7 +105,13 @@
             </thead>
             <tbody role="rowgroup">
                 @forelse($machines as $m)
-                    @php($todayInspection = $m->inspections->first())
+                    @php
+                        $todayInspection = $m->inspections->first();
+                        $isStandbyToday = isset($standbyIdSet[$m->id]);
+                        $isDueToday = isset($dueIdSet[$m->id]);
+                        $activeSb = $m->activeStandby;
+                        $canOperateSb = isset($standbyService) && $standbyService->canOperateMachineStandby($user, $m);
+                    @endphp
                     <tr role="row">
                         <td data-label="Mesin" role="cell">
                             <div>
@@ -119,7 +129,7 @@
                         </td>
 
                         <td data-label="Line / Lokasi" role="cell">
-                            <strong>{{ $m->location?->name ?? '—' }}</strong>
+                            <strong>{{ $m->location?->name ?? '-' }}</strong>
                             <small class="muted" style="display:block;">{{ $m->location?->area }}</small>
                             <small class="muted">PJ: {{ $m->department->name }}</small>
                         </td>
@@ -154,8 +164,20 @@
                                 </small>
                             @elseif(!$m->active)
                                 <span class="badge draft">Mesin Nonaktif</span>
-                            @elseif($dueMachines->contains('id', $m->id))
-                                <span class="badge pending" style="background:#fff3cd; color:#856404; border-color:#ffeeba;">
+                            @elseif($isStandbyToday)
+                                <div>
+                                    <span class="badge standby">STANDBY (SB)</span>
+                                    @if($activeSb?->isPendingVerification())
+                                        <span class="badge pending">Menunggu Verifikasi</span>
+                                    @endif
+                                </div>
+                                @if($activeSb)
+                                    <small class="muted" style="display:block; margin-top: 4px;">
+                                        Sejak {{ $activeSb->started_on->format('d/m/Y') }}: {{ \Illuminate\Support\Str::limit($activeSb->reason, 60) }}
+                                    </small>
+                                @endif
+                            @elseif($isDueToday)
+                                <span class="badge pending">
                                     BELUM DIISI HARI INI
                                 </span>
                             @else
@@ -169,11 +191,28 @@
                                     <a class="button secondary small-btn" href="{{ route('inspections.show', $todayInspection) }}">
                                         Lihat Hasil
                                     </a>
-                                @elseif($m->active && auth()->user()->can('inspections.scan') && $dueMachines->contains('id', $m->id))
+                                @elseif($isStandbyToday && $canOperateSb)
+                                    <form method="post" action="{{ route('machines.standby.resume', $m) }}" style="display:inline;">
+                                        @csrf
+                                        <button type="submit" class="button small-btn">Aktifkan Kembali</button>
+                                    </form>
+                                @elseif($m->active && !$isStandbyToday && ($canScan ?? false) && $isDueToday)
                                     <a class="button small-btn" href="{{ route('daily') }}" title="Wajib scan QR code fisik pada mesin untuk membuka form pemeriksaan">
                                         @include('partials.icon', ['name' => 'daily'])
                                         <span>Scan QR</span>
                                     </a>
+                                @endif
+
+                                @if($m->active && !$isStandbyToday && !$activeSb && $canOperateSb)
+                                    <details class="standby-action-details">
+                                        <summary class="button secondary small-btn">Set Standby</summary>
+                                        <form method="post" action="{{ route('machines.standby.store', $m) }}" class="standby-inline-form">
+                                            @csrf
+                                            <label for="sb-reason-{{ $m->id }}">Alasan Standby</label>
+                                            <input id="sb-reason-{{ $m->id }}" type="text" name="reason" required maxlength="1000" placeholder="Contoh: Tidak ada order / cadangan">
+                                            <button type="submit" class="button small-btn">Simpan Standby</button>
+                                        </form>
+                                    </details>
                                 @endif
 
                                 <a class="button secondary small-btn" href="{{ route('machines.show', $m) }}" title="Buku riwayat mesin">
@@ -203,6 +242,12 @@
             </tbody>
         </table>
     </div>
+
+    @if(method_exists($machines, 'links'))
+        <div style="margin-top: 18px;">
+            {{ $machines->links() }}
+        </div>
+    @endif
 </div>
 
 @endsection

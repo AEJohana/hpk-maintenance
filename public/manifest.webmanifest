@@ -1,0 +1,64 @@
+{
+    "id": "/",
+    "name": "HPK Maintenance - Daily Check & PPM",
+    "short_name": "HPK MTC",
+    "description": "Aplikasi pemeriksaan harian mesin (MTC-Fo-001) dan Permohonan Perbaikan Mesin (PPM) PT Hydraxle Perkasa.",
+    "lang": "id",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "display_override": ["fullscreen", "standalone", "minimal-ui"],
+    "orientation": "any",
+    "background_color": "#0F2544",
+    "theme_color": "#0F2544",
+    "categories": ["productivity", "business", "utilities"],
+    "icons": [
+        {
+            "src": "/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "/icons/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Scan QR Mesin",
+            "short_name": "Scan QR",
+            "description": "Pindai QR mesin untuk pemeriksaan harian",
+            "url": "/daily-check",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "Aset Line Saya",
+            "short_name": "Aset Line",
+            "description": "Lihat status kesiapan mesin di line tanggung jawab",
+            "url": "/my-assets",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "Permohonan Perbaikan (PPM)",
+            "short_name": "PPM",
+            "description": "Kelola dan ajukan permohonan perbaikan mesin",
+            "url": "/ppm",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        }
+    ]
+}

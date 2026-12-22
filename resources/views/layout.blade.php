@@ -3,115 +3,297 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#f6f8fc">
+    <meta name="theme-color" content="#0F2544">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="HPK MTC">
+    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('icons/icon.svg') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('icons/apple-touch-icon.png') }}">
     <title>@yield('title', 'Daily Check') · HPK Maintenance</title>
     <link rel="stylesheet" href="{{ asset('maintenance.css') }}?v={{ filemtime(public_path('maintenance.css')) }}">
     <script src="{{ asset('maintenance.js') }}?v={{ filemtime(public_path('maintenance.js')) }}" defer></script>
 </head>
 <body>
+<div id="js-page-progress" class="page-progress-bar" aria-hidden="true"></div>
+<div id="js-action-toast" class="action-feedback-toast" role="status" aria-live="polite" hidden>
+    <span class="action-toast-spinner" aria-hidden="true"></span>
+    <span class="js-action-toast-text">Memproses...</span>
+</div>
 <a class="skip-link" href="#main-content">Langsung ke konten</a>
+
+<div id="js-offline-banner" class="offline-banner" role="alert" hidden>
+    @include('partials.icon', ['name' => 'alert'])
+    <span>Koneksi ke server terputus. Periksa Wi-Fi / LAN pabrik sebelum menyimpan data.</span>
+</div>
 
 <div class="app-layout {{ auth()->check() ? 'has-sidebar' : 'no-sidebar' }}">
     @auth
-        <!-- Header khusus tampilan mobile/tablet -->
+        @php
+            $authUser = auth()->user();
+            $canReview = $authUser->can('inspections.verify') || $authUser->can('inspections.revise') || $authUser->can('transfers.decide');
+            $canAdmin = collect(['departments', 'locations', 'machines', 'schedules', 'users'])->contains(fn ($m) => $authUser->can($m.'.view'));
+            $hasMaintenanceGroup = $canReview || $authUser->can('ppm.view') || $authUser->can('checklists.view');
+            $hasAdminGroup = $canAdmin || $authUser->is_admin || $authUser->can('audit.view');
+        @endphp
+
         <header class="mobile-header">
-            <a class="brand" href="{{ url('/') }}" aria-label="HPK Maintenance, beranda">
-                <span class="logo" aria-hidden="true">H<span></span></span>
+            <a class="brand" href="{{ route('home') }}" aria-label="HPK Maintenance, beranda">
+                <span class="logo" aria-hidden="true">H</span>
                 <span class="brand-copy"><strong>HPK <span>Maintenance</span></strong></span>
             </a>
             <div class="mobile-header-actions">
-                <span class="avatar" aria-hidden="true">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>
-                <button type="button" class="menu-toggle secondary" aria-controls="primary-navigation" aria-expanded="false">
+                <button type="button" class="appbar-icon-btn js-pwa-install" aria-label="Pasang aplikasi" title="Pasang aplikasi" hidden>
+                    @include('partials.icon', ['name' => 'install'])
+                    <span class="appbar-btn-text">Pasang</span>
+                </button>
+                <button type="button" class="appbar-icon-btn js-fullscreen-toggle" aria-label="Mode layar penuh" title="Mode layar penuh" aria-pressed="false" hidden>
+                    @include('partials.icon', ['name' => 'fullscreen'])
+                </button>
+                <button type="button" class="menu-toggle appbar-menu-btn" aria-controls="primary-navigation" aria-expanded="false">
                     @include('partials.icon', ['name' => 'menu'])<span>Menu</span>
                 </button>
             </div>
         </header>
 
-        <!-- Sidebar Navigasi (Desktop: Kolom Kiri Permanen | Mobile: Drawer Terbuka Saat Tombol Menu Diklik) -->
+        <div id="mobile-nav-backdrop" class="mobile-backdrop" hidden></div>
+
         <aside class="site-sidebar" id="primary-navigation" aria-label="Navigasi utama">
+            <div class="sheet-handle" aria-hidden="true"><span></span></div>
+
             <div class="sidebar-brand">
-                <a class="brand" href="{{ url('/') }}" aria-label="HPK Maintenance, beranda">
-                    <span class="logo" aria-hidden="true">H<span></span></span>
-                    <span class="brand-copy"><strong>HPK <span>Maintenance</span></strong><small>Daily check mesin</small></span>
+                <a class="brand" href="{{ route('home') }}" aria-label="HPK Maintenance, beranda">
+                    <span class="logo" aria-hidden="true">H</span>
+                    <span class="brand-copy"><strong>HPK <span>Maintenance</span></strong><small>PT Hydraxle Perkasa</small></span>
                 </a>
+                <button type="button" class="sidebar-collapse-btn" aria-expanded="true" aria-label="Ciutkan navigasi" title="Ciutkan navigasi">
+                    @include('partials.icon', ['name' => 'collapse'])
+                </button>
             </div>
 
             <div class="sidebar-account">
-                <span class="avatar" aria-hidden="true">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>
+                <span class="avatar" aria-hidden="true">{{ mb_substr($authUser->name, 0, 1) }}</span>
                 <div class="account-info">
-                    <strong>{{ auth()->user()->name }}</strong>
-                    <small>{{ auth()->user()->is_admin ? 'Administrator' : auth()->user()->position }} {{ auth()->user()->department?->name }}@if(auth()->user()->location) · {{ auth()->user()->location->name }}@endif</small>
+                    <strong>{{ $authUser->name }}</strong>
+                    <small>{{ $authUser->is_admin ? 'Administrator' : ($authUser->position ?: 'Pengguna') }}{{ $authUser->department ? ' · '.$authUser->department->name : '' }}{{ $authUser->location ? ' · '.$authUser->location->name : '' }}</small>
                 </div>
             </div>
 
             <nav class="sidebar-nav">
-                <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>
-                    @include('partials.icon', ['name' => 'home'])<span>Modul Saya</span>
+                <div class="sidebar-group-label">Operasional</div>
+                <a href="{{ route('home') }}" title="Modul Saya" @if(request()->routeIs('home')) aria-current="page" @endif>
+                    @include('partials.icon', ['name' => 'home'])<span class="nav-label">Modul Saya</span>
                 </a>
-                @if(auth()->user()->department_id || auth()->user()->location_id || auth()->user()->is_admin)
-                    <a href="{{ route('my-assets') }}" @if(request()->routeIs('my-assets')) aria-current="page" @endif>
-                        @include('partials.icon', ['name' => 'machines'])<span>Aset Line Saya</span>
+                @if($authUser->department_id || $authUser->location_id || $authUser->is_admin)
+                    <a href="{{ route('my-assets') }}" title="Aset Line Saya" @if(request()->routeIs('my-assets')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'machines'])<span class="nav-label">Aset Line Saya</span>
                     </a>
                 @endif
-                @can('monitoring.view')
-                    <a href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard', 'machines.show') && !request()->routeIs('my-assets')) aria-current="page" @endif>
-                        @include('partials.icon', ['name' => 'monitoring'])<span>Monitoring</span>
-                    </a>
-                @endcan
                 @can('inspections.scan')
-                    <a href="{{ route('daily') }}" @if(request()->routeIs('daily', 'inspections.*')) aria-current="page" @endif>
-                        @include('partials.icon', ['name' => 'daily'])<span>Pemeriksaan Harian</span>
+                    <a href="{{ route('daily') }}" title="Pemeriksaan Harian" @if(request()->routeIs('daily', 'inspections.*')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'daily'])<span class="nav-label">Pemeriksaan Harian</span>
                     </a>
                 @endcan
-                @if(auth()->user()->can('inspections.verify') || auth()->user()->can('inspections.revise') || auth()->user()->can('transfers.decide'))
-                    <a href="{{ route('reviews') }}" @if(request()->routeIs('reviews') || (request()->routeIs('inspections.*') && !auth()->user()->can('inspections.scan'))) aria-current="page" @endif>
-                        @include('partials.icon', ['name' => 'verification'])<span>Verifikasi</span>
-                        @if(auth()->user()->can('transfers.decide'))
-                            @php($navPendingTransfers = \App\Services\Access::scope(\App\Models\TransferRequest::query())->where('status', 'pending')->count())
-                            @if($navPendingTransfers)
-                                <span class="badge" aria-label="{{ $navPendingTransfers }} perpindahan menunggu">{{ $navPendingTransfers }}</span>
-                            @endif
+                @can('monitoring.view')
+                    <a href="{{ route('dashboard') }}" title="Monitoring Mesin" @if(request()->routeIs('dashboard', 'machines.show') && !request()->routeIs('my-assets')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'monitoring'])<span class="nav-label">Monitoring Mesin</span>
+                    </a>
+                @endcan
+
+                @if($hasMaintenanceGroup)
+                    <div class="sidebar-group-label">Maintenance</div>
+                @endif
+                @if($canReview)
+                    <a href="{{ route('reviews') }}" title="Verifikasi" @if(request()->routeIs('reviews') || (request()->routeIs('inspections.*') && !$authUser->can('inspections.scan'))) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'verification'])<span class="nav-label">Verifikasi</span>
+                        @php
+                            $navReviewCount = 0;
+                            if ($authUser->can('transfers.decide')) {
+                                $navReviewCount += isset($pendingTransfers)
+                                    ? (int) $pendingTransfers
+                                    : \App\Services\Access::scope(\App\Models\TransferRequest::query())->where('status', 'pending')->count();
+                            }
+                            if ($authUser->can('inspections.verify')) {
+                                $navReviewCount += \App\Services\Access::scope(\App\Models\MachineStandby::query())->where('verification_status', \App\Models\MachineStandby::STATUS_PENDING)->count();
+                            }
+                        @endphp
+                        @if($navReviewCount)
+                            <span class="badge nav-badge-amber" aria-label="{{ $navReviewCount }} item menunggu verifikasi">{{ $navReviewCount }}</span>
                         @endif
                     </a>
                 @endif
-                @if(collect(['departments','locations','machines','checklists','schedules','users'])->contains(fn($m)=>auth()->user()->can($m.'.view')))
-                    <a href="{{ route('admin') }}" @if(request()->routeIs('admin') && request('tab') !== 'users') aria-current="page" @endif>
-                        @include('partials.icon', ['name' => 'master'])<span>Administrasi</span>
+                @can('ppm.view')
+                    <a href="{{ route('ppm.index') }}" title="Permohonan Perbaikan (PPM)" @if(request()->routeIs('ppm.*')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'ppm'])<span class="nav-label">Permohonan Perbaikan</span>
+                        @php $navPendingPpm = \App\Models\RepairRequest::pendingActionCountFor($authUser); @endphp
+                        <span class="badge nav-badge-amber js-ppm-nav-badge" aria-label="{{ $navPendingPpm }} PPM menunggu tindakan" @if(!$navPendingPpm) hidden @endif>{{ $navPendingPpm }}</span>
+                    </a>
+                @endcan
+                @can('checklists.view')
+                    <a href="{{ route('checksheets.index') }}" title="Custom Checksheet" @if(request()->routeIs('checksheets.*', 'machines.monthly-report*')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'daily_checksheets'])<span class="nav-label">Custom Checksheet</span>
+                    </a>
+                @endcan
+
+                @if($hasAdminGroup)
+                    <div class="sidebar-group-label">Pengaturan</div>
+                @endif
+                @if($canAdmin)
+                    <a href="{{ route('admin') }}" title="Administrasi" @if(request()->routeIs('admin') && request('tab') !== 'users') aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'master'])<span class="nav-label">Administrasi</span>
                     </a>
                 @endif
-                @if(auth()->user()->is_admin)
-                    <a href="{{ route('access') }}" @if(request()->routeIs('access') || (request()->routeIs('admin') && request('tab') === 'users')) aria-current="page" @endif>
-                        @include('partials.icon', ['name' => 'users'])<span>Akun & Akses Modul</span>
+                @if($authUser->is_admin || $authUser->can('schedules.update'))
+                    <a href="{{ route('admin.reminders.edit') }}" title="Pengingat Harian" @if(request()->routeIs('admin.reminders.*')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'bell'])<span class="nav-label">Pengingat Harian</span>
+                    </a>
+                @endif
+                @if($authUser->is_admin)
+                    <a href="{{ route('access') }}" title="Akun & Akses Modul" @if(request()->routeIs('access') || (request()->routeIs('admin') && request('tab') === 'users')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'users'])<span class="nav-label">Akun &amp; Akses Modul</span>
                     </a>
                 @endif
                 @can('audit.view')
-                    <a href="{{ route('audit') }}" @if(request()->routeIs('audit')) aria-current="page" @endif>
-                        @include('partials.icon', ['name' => 'audit'])<span>Audit</span>
+                    <a href="{{ route('audit') }}" title="Audit Aktivitas" @if(request()->routeIs('audit')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'audit'])<span class="nav-label">Audit</span>
                     </a>
                 @endcan
             </nav>
 
             <div class="sidebar-footer">
-                <form method="post" action="{{ route('logout') }}">
+                <button type="button" class="sidebar-install-btn js-pwa-install" title="Pasang Aplikasi ke Perangkat" hidden>
+                    @include('partials.icon', ['name' => 'install'])<span class="nav-label">Pasang Aplikasi</span>
+                </button>
+                <form method="post" action="{{ route('logout') }}" id="js-logout-form" data-confirm-logout="1">
                     @csrf
-                    <button class="quiet logout-btn">
-                        @include('partials.icon', ['name' => 'logout'])<span>Keluar</span>
+                    <button type="submit" class="logout-btn" title="Keluar">
+                        @include('partials.icon', ['name' => 'logout'])<span class="nav-label">Keluar</span>
                     </button>
                 </form>
             </div>
         </aside>
+
+        <div id="js-logout-modal" class="confirm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="logout-modal-title" hidden>
+            <div class="confirm-modal-card">
+                <div class="confirm-modal-head">
+                    <span class="confirm-modal-icon" aria-hidden="true">@include('partials.icon', ['name' => 'logout'])</span>
+                    <div>
+                        <h2 id="logout-modal-title">Konfirmasi Keluar</h2>
+                        <p class="muted">Apakah Anda yakin ingin keluar dari akun <strong>{{ $authUser->name }}</strong>? Pastikan perubahan Anda sudah tersimpan.</p>
+                    </div>
+                </div>
+                <div class="confirm-modal-actions">
+                    <button type="button" class="button secondary js-logout-cancel">Batal</button>
+                    <button type="button" class="button btn-deactivate js-logout-confirm">Ya, Keluar</button>
+                </div>
+            </div>
+        </div>
+
+        <nav class="mobile-bottom-nav" aria-label="Navigasi cepat">
+            <a class="mobile-bottom-item" href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>
+                @include('partials.icon', ['name' => 'home'])<span>Beranda</span>
+            </a>
+            @if($authUser->can('inspections.scan'))
+                <a class="mobile-bottom-item mobile-bottom-scan" href="{{ route('daily') }}" @if(request()->routeIs('daily', 'inspections.*')) aria-current="page" @endif>
+                    @include('partials.icon', ['name' => 'daily'])<span>Scan QR</span>
+                </a>
+            @elseif($authUser->can('monitoring.view'))
+                <a class="mobile-bottom-item" href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>
+                    @include('partials.icon', ['name' => 'monitoring'])<span>Monitoring</span>
+                </a>
+            @endif
+            @if($authUser->can('ppm.view'))
+                <a class="mobile-bottom-item" href="{{ route('ppm.index') }}" @if(request()->routeIs('ppm.*')) aria-current="page" @endif>
+                    @include('partials.icon', ['name' => 'ppm'])<span>PPM</span>
+                </a>
+            @elseif($authUser->can('checklists.view'))
+                <a class="mobile-bottom-item" href="{{ route('checksheets.index') }}" @if(request()->routeIs('checksheets.*')) aria-current="page" @endif>
+                    @include('partials.icon', ['name' => 'daily_checksheets'])<span>Checksheet</span>
+                </a>
+            @elseif($authUser->department_id || $authUser->location_id || $authUser->is_admin)
+                <a class="mobile-bottom-item" href="{{ route('my-assets') }}" @if(request()->routeIs('my-assets')) aria-current="page" @endif>
+                    @include('partials.icon', ['name' => 'machines'])<span>Aset Saya</span>
+                </a>
+            @endif
+            <button type="button" class="mobile-bottom-item js-mobile-menu-trigger" aria-controls="primary-navigation" aria-expanded="false">
+                @include('partials.icon', ['name' => 'menu'])<span>Menu</span>
+            </button>
+        </nav>
     @endauth
 
     <div class="content-wrapper">
         <main id="main-content" tabindex="-1">
+            @auth
+                @if(auth()->user()->can('inspections.scan') && (auth()->user()->location_id || auth()->user()->department_id))
+                    <section
+                        id="js-daily-reminder-banner"
+                        class="daily-reminder-banner"
+                        role="region"
+                        aria-label="Pengingat pemeriksaan harian"
+                        aria-live="polite"
+                        data-endpoint="{{ route('reminders.status') }}"
+                        data-user-id="{{ auth()->id() }}"
+                        hidden
+                    >
+                        <div class="daily-reminder-icon" aria-hidden="true">
+                            @include('partials.icon', ['name' => 'bell'])
+                        </div>
+                        <div class="daily-reminder-body">
+                            <div class="daily-reminder-head">
+                                <strong class="js-reminder-title">Pengingat Pemeriksaan Harian</strong>
+                                <span class="badge nav-badge-amber js-reminder-scope" hidden></span>
+                            </div>
+                            <p class="js-reminder-message"></p>
+                            <div class="daily-reminder-actions">
+                                <a href="{{ route('daily') }}" class="btn btn-sm js-reminder-scan-link">Scan QR Sekarang</a>
+                                <a href="{{ route('my-assets', ['status' => 'pending']) }}" class="btn secondary btn-sm js-reminder-assets-link">Lihat Mesin Belum Dicek</a>
+                                <button type="button" class="btn secondary btn-sm js-enable-browser-notification" hidden>Aktifkan Notifikasi HP/Browser</button>
+                                <button type="button" class="btn secondary btn-sm js-reminder-snooze">Ingatkan 30 Menit Lagi</button>
+                            </div>
+                        </div>
+                    </section>
+                @endif
+                @if(auth()->user()->can('ppm.view'))
+                    <section
+                        id="js-ppm-notification-banner"
+                        class="ppm-notification-banner"
+                        role="region"
+                        aria-label="Notifikasi permohonan perbaikan mesin"
+                        aria-live="polite"
+                        data-endpoint="{{ route('ppm.notifications.status') }}"
+                        data-user-id="{{ auth()->id() }}"
+                        hidden
+                    >
+                        <div class="ppm-notification-icon" aria-hidden="true">
+                            @include('partials.icon', ['name' => 'ppm'])
+                        </div>
+                        <div class="ppm-notification-body">
+                            <div class="ppm-notification-head">
+                                <strong class="js-ppm-notif-title">PPM Menunggu Tindakan</strong>
+                                <span class="badge js-ppm-notif-urgent" hidden>Mendesak</span>
+                            </div>
+                            <p class="js-ppm-notif-message"></p>
+                            <div class="ppm-notification-chips js-ppm-notif-chips" hidden></div>
+                            <div class="daily-reminder-actions">
+                                <a href="{{ route('ppm.index') }}" class="btn btn-sm js-ppm-notif-primary-link">Buka PPM</a>
+                                <button type="button" class="btn secondary btn-sm js-enable-browser-notification" hidden>Aktifkan Notifikasi HP/Browser</button>
+                                <button type="button" class="btn secondary btn-sm js-ppm-notif-snooze">Ingatkan Nanti</button>
+                            </div>
+                        </div>
+                    </section>
+                @endif
+            @endauth
             @if(session('success'))
-                <div class="alert success" role="status">
+                <div class="alert success alert-animated" role="status">
                     @include('partials.icon', ['name' => 'verification'])
                     <div>{{ session('success') }}</div>
+                    <button type="button" class="alert-dismiss-btn js-dismiss-alert" aria-label="Tutup pemberitahuan">&times;</button>
                 </div>
             @endif
             @if($errors->any())
-                <div class="alert error" role="alert">
+                <div class="alert error alert-animated" role="alert">
+                    @include('partials.icon', ['name' => 'alert'])
                     <div>
                         <strong>Periksa kembali isian Anda.</strong>
                         <ul>
@@ -120,13 +302,14 @@
                             @endforeach
                         </ul>
                     </div>
+                    <button type="button" class="alert-dismiss-btn js-dismiss-alert" aria-label="Tutup pemberitahuan">&times;</button>
                 </div>
             @endif
             @yield('content')
         </main>
         <footer class="site-footer">
-            <span>HPK Maintenance</span>
-            <span>Pemeriksaan mesin & riwayat kondisi</span>
+            <span>HPK Maintenance · PT Hydraxle Perkasa</span>
+            <span>Sistem pemeriksaan harian mesin &amp; PPM</span>
         </footer>
     </div>
 </div>

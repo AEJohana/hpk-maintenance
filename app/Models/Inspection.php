@@ -15,6 +15,7 @@ class Inspection extends Model
         'snapshot' => 'array',
         'answers' => 'array',
         'photos' => 'array',
+        'completion_photo_taken_at' => 'datetime',
         'submitted_at' => 'datetime',
         'verified_at' => 'datetime',
     ];

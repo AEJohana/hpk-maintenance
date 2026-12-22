@@ -13,8 +13,10 @@ use App\Models\MaintenanceSchedule;
 use App\Models\TransferRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AuthorizationTest extends TestCase
@@ -72,7 +74,12 @@ class AuthorizationTest extends TestCase
         $this->actingAs($kr)->post('/daily-check', ['lookup' => 'qr', 'code' => $m->qr_value])->assertRedirect();
         $i = Inspection::firstOrFail();
         $this->get('/inspections/'.$i->id)->assertOk()->assertSee('Anda tetap dapat mengisi checklist');
-        $this->post('/inspections/'.$i->id, ['action' => 'submit', 'answers' => [['value' => 'OK', 'note' => '']]])->assertRedirect();
+        Storage::fake('local');
+        $this->post('/inspections/'.$i->id, [
+            'action' => 'submit',
+            'answers' => [['value' => 'OK', 'note' => '']],
+            'completion_photo' => UploadedFile::fake()->image('proof.jpg', 320, 240),
+        ])->assertRedirect();
         $transfer = TransferRequest::firstOrFail();
         $this->assertEquals($oldOwner, $m->fresh()->department_id);
         $this->assertEquals($kr->id, $i->fresh()->submitted_by);

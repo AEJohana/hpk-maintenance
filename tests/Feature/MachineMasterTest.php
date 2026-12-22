@@ -60,8 +60,11 @@ class MachineMasterTest extends TestCase
         $loc = Location::firstOrCreate(['name' => 'Line 1 Body 4', 'area' => 'Pabrik', 'branch_id' => $branch->id]);
         $checklist = Checklist::firstOrCreate(['name' => 'Daily Test', 'branch_id' => $branch->id], ['items' => [['label' => 'Kondisi', 'type' => 'condition', 'unit' => '']]]);
 
-        $qrStandard = Machine::formatQrValue('GMAW', 'GMAW-003');
-        $this->assertSame('GMAW / GMAW-003 / ...', $qrStandard);
+        $qrWithForm = Machine::formatQrValue('GMAW', 'GMAW-003', 'PRD Maintenance - GMAW');
+        $this->assertSame('GMAW / GMAW-003 / PRD Maintenance - GMAW', $qrWithForm);
+
+        $qrFallback = Machine::formatQrValue('GMAW', 'GMAW-003');
+        $this->assertSame('GMAW / GMAW-003 / ...', $qrFallback);
 
         $machine = Machine::create([
             'branch_id' => $branch->id,
@@ -69,7 +72,8 @@ class MachineMasterTest extends TestCase
             'location_id' => $loc->id,
             'code' => 'GMAW-003',
             'name' => 'GMAW',
-            'qr_value' => $qrStandard,
+            'form_name' => 'PRD Maintenance - GMAW',
+            'qr_value' => $qrWithForm,
             'brand' => 'Panasonic',
             'model' => 'YD - 350 KR2',
             'power_kw' => 18.00,
@@ -97,20 +101,25 @@ class MachineMasterTest extends TestCase
         ]);
         DB::table((new \App\Models\UserModule)->getTable())->insert(['user_id' => $user->id, 'module' => 'daily']);
 
-        // 1. Exact QR Lookup: "GMAW / GMAW-003 / ..."
+        // 1. Exact QR Lookup with 3 segments: "GMAW / GMAW-003 / PRD Maintenance - GMAW"
+        $this->actingAs($user)
+            ->post('/daily-check', ['lookup' => 'qr', 'code' => 'GMAW / GMAW-003 / PRD Maintenance - GMAW'])
+            ->assertRedirect();
+
+        // 2. Resilient Lookup with legacy token "...": "GMAW / GMAW-003 / ..."
         $this->actingAs($user)
             ->post('/daily-check', ['lookup' => 'qr', 'code' => 'GMAW / GMAW-003 / ...'])
             ->assertRedirect();
 
-        // 2. Resilient Lookup with future additional tokens: "GMAW / GMAW-003 / 2026 / LINE-1"
+        // 3. Resilient Lookup with additional tokens: "GMAW / GMAW-003 / 2026 / LINE-1"
         $this->actingAs($user)
             ->post('/daily-check', ['lookup' => 'qr', 'code' => 'GMAW / GMAW-003 / 2026 / LINE-1'])
             ->assertRedirect();
 
-        // 3. Direct Code Lookup: "GMAW-003"
+        // 4. Direct Code Lookup is forbidden (must scan QR)
         $this->actingAs($user)
             ->post('/daily-check', ['lookup' => 'code', 'code' => 'GMAW-003'])
-            ->assertRedirect();
+            ->assertSessionHasErrors(['lookup' => 'Input kode mesin manual tidak diizinkan. Pemeriksaan wajib melalui scan QR code.']);
     }
 
     public function test_machine_components_relationship_and_cascade(): void
@@ -145,21 +154,63 @@ class MachineMasterTest extends TestCase
         $this->assertDatabaseMissing(Component::class, ['id' => $comp->id]);
     }
 
-    public function test_spreadsheet_seeder_imports_553_machines(): void
+    public function test_spreadsheet_seeder_imports_552_clean_machines(): void
     {
         $this->seed(MachineSpreadsheetSeeder::class);
 
-        $this->assertSame(553, Machine::count());
+        $this->assertSame(552, Machine::count());
+        $this->assertSame(87, Location::count());
+        $this->assertSame(72, Checklist::count());
+
+        // Dummy/test rows must be excluded
+        $this->assertNull(Machine::where('code', '123456')->first());
+        $this->assertNull(Machine::where('code', 'UJI 1111')->first());
+        $this->assertNull(Machine::where('code', 'CNTH-01')->first());
+        $this->assertNull(Machine::where('code', 'Cnc')->first());
+
+        // Real hydraulic test machine must remain included
+        $this->assertNotNull(Machine::where('code', 'E-11-06')->first());
 
         $sample = Machine::where('code', 'GMAW-003')->first();
         $this->assertNotNull($sample);
         $this->assertSame('GMAW', $sample->name);
         $this->assertSame('Panasonic', $sample->brand);
-        $this->assertSame('GMAW / GMAW-003 / ...', $sample->qr_value);
+        $this->assertSame('GMAW / GMAW-003 / PRD Maintenance - GMAW', $sample->qr_value);
         $this->assertEquals(18.00, $sample->power_kw);
         $this->assertEquals(24.14, $sample->power_hp);
         $this->assertSame('500A', $sample->capacity);
         $this->assertSame('Line 1 Body 4', $sample->location->name);
+        $this->assertNotNull($sample->image_url);
+
+        // Placeholder Google Drive image URL must be stored as null
+        $placeholderSample = Machine::where('code', 'GMAW-010')->first();
+        $this->assertNotNull($placeholderSample);
+        $this->assertNull($placeholderSample->image_url);
+
+        // Restored model on G-06-01 (Press 40 T)
+        $press40 = Machine::where('code', 'G-06-01')->first();
+        $this->assertNotNull($press40);
+        $this->assertSame('JB 23-40', $press40->model);
+
+        // Normalized form names (no double/trailing spaces)
+        $this->assertNotNull(Checklist::where('name', 'PRD Maintenance - Compressor')->first());
+        $this->assertNotNull(Checklist::where('name', 'Maintenance - Roll Forming')->first());
+        $this->assertNotNull(Checklist::where('name', 'PRD Maintenance - Bandsaw')->first());
+
+        // Normalized Indonesian dates parsed properly
+        $gmaw120 = Machine::where('code', 'GMAW-120')->first();
+        $this->assertNotNull($gmaw120);
+        $this->assertSame('2012-05-10', $gmaw120->received_date?->format('Y-m-d'));
+        $this->assertSame('2012-05-14', $gmaw120->operational_date?->format('Y-m-d'));
+
+        $gmaw135 = Machine::where('code', 'GMAW-135')->first();
+        $this->assertSame('2017-03-01', $gmaw135?->received_date?->format('Y-m-d'));
+
+        $rbw13 = Machine::where('code', 'RBW-13')->first();
+        $this->assertSame('2024-12-04', $rbw13?->received_date?->format('Y-m-d'));
+
+        $spraySdt = Machine::where('code', 'I-20-05')->first();
+        $this->assertSame('2025-02-01', $spraySdt?->received_date?->format('Y-m-d'));
     }
 
     public function test_print_qr_page_and_svg_endpoint(): void

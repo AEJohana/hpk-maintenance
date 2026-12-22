@@ -10,7 +10,29 @@ class Access
 {
     public static function catalog(): array
     {
-        $keys = ['monitoring.view', 'machines.history', 'inspections.view', 'inspections.scan', 'inspections.draft', 'inspections.submit', 'inspections.verify', 'inspections.revise', 'transfers.request', 'transfers.decide', 'audit.view'];
+        $keys = [
+            'monitoring.view',
+            'machines.history',
+            'inspections.view',
+            'inspections.scan',
+            'inspections.draft',
+            'inspections.submit',
+            'inspections.verify',
+            'inspections.revise',
+            'transfers.request',
+            'transfers.decide',
+            'ppm.view',
+            'ppm.create',
+            'ppm.know',
+            'ppm.receive',
+            'ppm.work',
+            'ppm.report',
+            'ppm.approve',
+            'ppm.handover',
+            'checklists.assign',
+            'checklists.report',
+            'audit.view',
+        ];
         foreach (['departments', 'locations', 'machines', 'checklists', 'schedules', 'users'] as $module) {
             foreach (['view', 'create', 'update'] as $action) {
                 $keys[] = "$module.$action";
@@ -23,8 +45,8 @@ class Access
     public static function label(string $key): string
     {
         [$module, $action] = explode('.', $key);
-        $modules = ['monitoring' => 'Monitoring', 'machines' => 'Mesin', 'departments' => 'Bagian', 'locations' => 'Lokasi', 'checklists' => 'Checklist', 'schedules' => 'Jadwal', 'users' => 'Akun', 'inspections' => 'Pemeriksaan', 'transfers' => 'Perpindahan', 'audit' => 'Audit'];
-        $actions = ['view' => 'Lihat', 'history' => 'Lihat riwayat', 'create' => 'Tambah', 'update' => 'Ubah', 'status' => 'Aktif/nonaktif', 'password' => 'Ganti kata sandi', 'scan' => 'Scan', 'draft' => 'Simpan draft', 'submit' => 'Kirim hasil', 'verify' => 'Verifikasi', 'revise' => 'Kembalikan revisi', 'request' => 'Ajukan', 'decide' => 'Setujui/tolak'];
+        $modules = ['monitoring' => 'Monitoring', 'machines' => 'Mesin', 'departments' => 'Bagian', 'locations' => 'Lokasi', 'checklists' => 'Checklist', 'schedules' => 'Jadwal', 'users' => 'Akun', 'inspections' => 'Pemeriksaan', 'transfers' => 'Perpindahan', 'ppm' => 'PPM', 'audit' => 'Audit'];
+        $actions = ['view' => 'Lihat', 'history' => 'Lihat riwayat', 'create' => 'Tambah', 'update' => 'Ubah', 'assign' => 'Tetapkan ke mesin', 'report' => 'Laporan bulanan', 'status' => 'Aktif/nonaktif', 'password' => 'Ganti kata sandi', 'scan' => 'Scan', 'draft' => 'Simpan draft', 'submit' => 'Kirim hasil', 'verify' => 'Verifikasi', 'revise' => 'Kembalikan revisi', 'request' => 'Ajukan', 'decide' => 'Setujui/tolak', 'know' => 'Mengetahui', 'receive' => 'Terima', 'work' => 'Catat perbaikan', 'report' => 'Laporkan selesai', 'approve' => 'Setujui', 'handover' => 'Serah terima'];
 
         return ($actions[$action] ?? $action).' '.($modules[$module] ?? $module);
     }

@@ -13,6 +13,7 @@ use App\Models\MaintenanceSchedule;
 use App\Models\User;
 use App\Models\UserModule;
 use App\Services\Access;
+use App\Services\MachineStandbyService;
 use App\Services\Modules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,13 +62,11 @@ class AdminController extends Controller
             $query = Access::scope(self::MODELS[$tab]::query());
             $table = (new (self::MODELS[$tab]))->getTable();
 
-            // Filter active/inactive
-            if (\Illuminate\Support\Facades\Schema::hasColumn($table, 'active')) {
-                if ($status === 'active') {
-                    $query->where($table.'.active', true);
-                } elseif ($status === 'inactive') {
-                    $query->where($table.'.active', false);
-                }
+            // Filter active/inactive (all master tables have an active column)
+            if ($status === 'active') {
+                $query->where($table.'.active', true);
+            } elseif ($status === 'inactive') {
+                $query->where($table.'.active', false);
             }
 
             // Keyword search
@@ -92,22 +91,57 @@ class AdminController extends Controller
                 };
             }
 
+            match ($tab) {
+                'machines' => $query->with(['department:id,name', 'location:id,name,area']),
+                'schedules' => $query->with(['machine:id,code,name', 'checklist:id,name']),
+                'users' => $query->with(['department:id,name', 'location:id,name', 'modules']),
+                'components' => $query->with(['machine:id,code,name']),
+                'checklists' => $query->withCount(['dailySchedules as machines_count' => fn ($sq) => $sq->where('active', true)]),
+                default => null,
+            };
+
             $records = $query->latest($table.'.id')->paginate(20)->withQueryString();
         }
 
-        return view('admin', [
+        $viewName = match ($mode) {
+            'form' => $record ? "admin.{$tab}.edit" : "admin.{$tab}.create",
+            default => "admin.{$tab}.index",
+        };
+
+        $tabs = [
+            'departments' => 'Bagian',
+            'locations' => 'Lokasi',
+            'machines' => 'Mesin',
+            'checklists' => 'Checklist',
+            'schedules' => 'Jadwal',
+            'users' => 'Akun',
+        ];
+
+        $needsDepts = $mode === 'form' && in_array($tab, ['machines', 'users'], true);
+        $needsLocs = $mode === 'form' && in_array($tab, ['machines', 'users'], true);
+        $needsMachines = $mode === 'form' && in_array($tab, ['schedules', 'components'], true);
+        $needsChecklists = $mode === 'form' && in_array($tab, ['machines', 'schedules'], true);
+
+        $viewData = [
             'tab' => $tab,
+            'tabs' => $tabs,
             'mode' => $mode,
             'record' => $record,
             'records' => $records,
             'status' => $status,
             'q' => $q,
-            'departments' => Access::scope(Department::query())->where('active', true)->get(),
-            'locations' => Access::scope(Location::query())->where('active', true)->get(),
-            'machines' => Access::scope(Machine::query())->where('active', true)->get(),
-            'checklists' => Access::scope(Checklist::query())->where('active', true)->get(),
+            'departments' => $needsDepts ? Access::scope(Department::query())->select(['id', 'name', 'branch_id'])->where('active', true)->orderBy('name')->get() : collect(),
+            'locations' => $needsLocs ? Access::scope(Location::query())->select(['id', 'name', 'area', 'branch_id'])->where('active', true)->orderBy('name')->get() : collect(),
+            'machines' => $needsMachines ? Access::scope(Machine::query())->select(['id', 'code', 'name', 'branch_id'])->where('active', true)->orderBy('code')->get() : collect(),
+            'checklists' => $needsChecklists ? Access::scope(Checklist::query())->select(['id', 'name', 'branch_id'])->where('active', true)->orderBy('name')->get() : collect(),
             'moduleCatalog' => Modules::all(),
-        ]);
+        ];
+
+        if (view()->exists($viewName)) {
+            return view($viewName, $viewData);
+        }
+
+        return view('admin', $viewData);
     }
 
     public function save(Request $request, string $type)
@@ -123,6 +157,24 @@ class AdminController extends Controller
             return $this->saveUser($request, $record);
         }
         $branch = $record->exists ? Access::branch($record) : (auth()->user()->branch_id ?? Branch::firstOrFail()->id);
+        if ($type === 'checklists') {
+            $data = ChecksheetController::validatePayload($request);
+            $data['branch_id'] = $branch;
+            DB::transaction(function () use ($record, $data) {
+                $oldName = $record->exists ? $record->name : null;
+                $before = $record->getAttributes();
+                $record->fill($data)->save();
+                if ($oldName !== null && $oldName !== $record->name) {
+                    $machineIds = MaintenanceSchedule::where('checklist_id', $record->id)->pluck('machine_id');
+                    if ($machineIds->isNotEmpty()) {
+                        Machine::whereIn('id', $machineIds)->update(['form_name' => $record->name]);
+                    }
+                }
+                ActivityLog::record($record, 'master_saved', ['before' => $before, 'after' => $record->getAttributes()]);
+            });
+
+            return redirect()->route('admin', ['tab' => 'checklists'])->with('success', 'Data berhasil disimpan.');
+        }
         // Infer the retained internal data boundary from the selected master reference.
         if (! $record->exists && auth()->user()->is_admin) {
             if ($request->filled('machine_id')) {
@@ -207,11 +259,8 @@ class AdminController extends Controller
         if (! in_array($type, ['schedules', 'components'], true)) {
             $data['branch_id'] = $branch;
         }
-        if ($type === 'checklists') {
-            $data['items'] = array_values($data['items']);
-        }
         if ($type === 'machines' && empty($data['qr_value'])) {
-            $data['qr_value'] = Machine::formatQrValue($data['name'], $data['code']);
+            $data['qr_value'] = Machine::formatQrValue($data['name'], $data['code'], $data['form_name'] ?? null);
         }
         DB::transaction(function () use ($record, $data) {
             if ($record instanceof Machine && $record->exists) {
@@ -221,6 +270,10 @@ class AdminController extends Controller
             $before = $record->getAttributes();
             $record->fill($data)->save();
             ActivityLog::record($record, 'master_saved', ['before' => $before, 'after' => $record->getAttributes()]);
+
+            if ($record instanceof Machine) {
+                app(MachineStandbyService::class)->syncFromMachineStatus($record, auth()->user());
+            }
 
             if ($record instanceof Machine && ! empty($record->form_name)) {
                 $checklist = Checklist::where('name', $record->form_name)->first();

@@ -1,1 +1,16 @@
-<span class="badge {{ $status }}">{{ ['draft'=>'Draft','pending'=>'Menunggu verifikasi','revision'=>'Perlu revisi','verified'=>'Terverifikasi','approved'=>'Disetujui','rejected'=>'Ditolak'][$status] ?? $status }}</span>
+<span class="badge {{ $status }}">{{ [
+    'draft' => 'Draft',
+    'pending' => 'Menunggu verifikasi',
+    'revision' => 'Perlu revisi',
+    'verified' => 'Terverifikasi',
+    'approved' => 'Disetujui',
+    'rejected' => 'Ditolak',
+    'mendesak' => 'Mendesak',
+    'normal' => 'Normal',
+    'waiting_function_head' => 'Menunggu Kepala Fungsi',
+    'waiting_maintenance' => 'Menunggu Maintenance',
+    'in_progress' => 'Dalam Perbaikan',
+    'waiting_maintenance_head' => 'Menunggu Kepala Maintenance',
+    'waiting_handover' => 'Menunggu Serah Terima',
+    'completed' => 'Selesai & Diterima',
+][$status] ?? $status }}</span>

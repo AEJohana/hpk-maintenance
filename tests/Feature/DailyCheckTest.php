@@ -75,7 +75,16 @@ class DailyCheckTest extends TestCase
 
     private function answers($value = 'OK'): array
     {
-        return ['action' => 'submit', 'answers' => [['value' => $value, 'note' => $value === 'NG' ? 'Kotor' : ''], ['value' => '32.5', 'note' => '']]];
+        Storage::fake('local');
+
+        return [
+            'action' => 'submit',
+            'answers' => [
+                ['value' => $value, 'note' => $value === 'NG' ? 'Kotor' : ''],
+                ['value' => '32.5', 'note' => ''],
+            ],
+            'completion_photo' => UploadedFile::fake()->image('bukti.jpg', 320, 240),
+        ];
     }
 
     public function test_login_session_and_role_guards(): void
@@ -88,17 +97,23 @@ class DailyCheckTest extends TestCase
         $this->get('/')->assertRedirect('/login');
     }
 
-    public function test_unknown_qr_no_schedule_inactive_and_manual_lookup(): void
+    public function test_unknown_qr_no_schedule_inactive_and_manual_lookup_forbidden(): void
     {
         $this->actingAs($this->a)->post('/daily-check', ['code' => 'unknown', 'lookup' => 'qr'])->assertSessionHasErrors('code');
-        $this->post('/daily-check', ['code' => 'MC-001', 'lookup' => 'code'])->assertRedirect();
+        // Manual code lookup is forbidden
+        $this->post('/daily-check', ['code' => 'MC-001', 'lookup' => 'code'])->assertSessionHasErrors('lookup');
+        $this->assertDatabaseCount(Inspection::class, 0);
+
+        // QR scan succeeds
+        $this->post('/daily-check', ['code' => $this->machine->qr_value, 'lookup' => 'qr'])->assertRedirect();
         $this->assertDatabaseCount(Inspection::class, 1);
+
         $this->machine->update(['active' => false]);
-        $this->post('/daily-check', ['code' => 'MC-001', 'lookup' => 'code'])->assertStatus(422);
+        $this->post('/daily-check', ['code' => $this->machine->qr_value, 'lookup' => 'qr'])->assertStatus(422);
         $this->machine->update(['active' => true]);
         Inspection::query()->delete();
         MaintenanceSchedule::query()->update(['active' => false]);
-        $this->post('/daily-check', ['code' => 'MC-001', 'lookup' => 'code'])->assertSessionHasErrors('machine');
+        $this->post('/daily-check', ['code' => $this->machine->qr_value, 'lookup' => 'qr'])->assertSessionHasErrors('machine');
     }
 
     public function test_daily_unique_draft_ng_validation_and_submission(): void
@@ -197,19 +212,29 @@ class DailyCheckTest extends TestCase
         $this->assertDatabaseCount(Inspection::class, 2);
         $s->update(['period' => 'monthly']);
         $this->travel(1)->days();
-        $this->post('/daily-check', ['code' => 'MC-001', 'lookup' => 'code'])->assertSessionHasErrors('machine');
+        $this->post('/daily-check', ['code' => $this->machine->qr_value, 'lookup' => 'qr'])->assertSessionHasErrors('machine');
     }
 
     public function test_scanning_an_already_submitted_machine_shows_existing_result_without_duplicate(): void
     {
         $i = $this->open();
         $this->post(route('inspections.save', $i), $this->answers());
-        $this->actingAs($this->b)->post('/daily-check', ['code' => 'MC-001', 'lookup' => 'code'])->assertRedirect(route('inspections.show', $i));
+        $this->actingAs($this->b)->post('/daily-check', ['code' => $this->machine->qr_value, 'lookup' => 'qr'])->assertRedirect(route('inspections.show', $i));
         $this->get(route('inspections.show', $i))->assertOk()->assertSee('Menunggu verifikasi');
         $this->post(route('inspections.save', $i), $this->answers())->assertForbidden();
         $this->post(route('inspections.transfer', $i))->assertRedirect();
         $this->assertDatabaseCount(Inspection::class, 1);
         $this->assertDatabaseCount(TransferRequest::class, 1);
+    }
+
+    public function test_daily_check_view_does_not_contain_manual_code_input(): void
+    {
+        $this->actingAs($this->a)->get('/daily-check')
+            ->assertOk()
+            ->assertSee('Scan QR Mesin')
+            ->assertSee('Kamera Pemindai QR')
+            ->assertDontSee('Input kode mesin')
+            ->assertDontSee('machine-code');
     }
 
     public function test_all_pages_render_and_admin_master_management(): void

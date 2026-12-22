@@ -14,6 +14,9 @@ class User extends Authenticatable
 
     protected $table = 'mstrs_users';
 
+    /** @var array<string, true>|null */
+    private ?array $cachedModuleKeys = null;
+
     /**
      * The attributes that are mass assignable.
      *
@@ -90,7 +93,30 @@ class User extends Authenticatable
 
     public function hasModule(string $key): bool
     {
-        return $this->is_admin || $this->modules()->where('module', $key)->exists();
+        if ($this->is_admin) {
+            return true;
+        }
+
+        if ($this->cachedModuleKeys === null) {
+            $keys = $this->relationLoaded('modules')
+                ? $this->modules->pluck('module')->all()
+                : $this->modules()->pluck('module')->all();
+            $this->cachedModuleKeys = array_fill_keys($keys, true);
+        }
+
+        return isset($this->cachedModuleKeys[$key]);
+    }
+
+    public function clearModuleCache(): void
+    {
+        $this->cachedModuleKeys = null;
+    }
+
+    public function refresh()
+    {
+        $this->cachedModuleKeys = null;
+
+        return parent::refresh();
     }
 
     public function accessRole()

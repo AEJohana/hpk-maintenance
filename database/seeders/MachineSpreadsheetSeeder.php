@@ -7,6 +7,7 @@ use App\Models\Checklist;
 use App\Models\Department;
 use App\Models\Location;
 use App\Models\Machine;
+use App\Models\MachineStandby;
 use DateTime;
 use Illuminate\Database\Seeder;
 
@@ -37,15 +38,16 @@ class MachineSpreadsheetSeeder extends Seeder
                 continue;
             }
 
+            $rowNo = trim($row[1] ?? '');
             $namaMesin = trim($row[2] ?? '');
-            if ($namaMesin === '' || $namaMesin === 'EXAMPLE MACHINE') {
+            $rawCode = trim($row[5] ?? '');
+            if ($namaMesin === '' || $this->isDummyRow($rowNo, $namaMesin, $rawCode)) {
                 continue;
             }
 
             $rowNum++;
 
             // Clean machine code
-            $rawCode = trim($row[5] ?? '');
             if ($rawCode === '') {
                 $rawCode = $namaMesin.'-'.$rowNum;
             }
@@ -59,8 +61,8 @@ class MachineSpreadsheetSeeder extends Seeder
             }
             $usedCodes[$finalCode] = true;
 
-            // Handle location
-            $locName = trim($row[16] ?? '');
+            // Handle location (normalized to avoid case/spacing duplicates)
+            $locName = $this->normalizeLocationName($row[16] ?? '');
             $locationId = null;
             if ($locName !== '' && ! in_array(strtolower($locName), ['-', 'n/a'], true)) {
                 $location = Location::firstOrCreate(
@@ -76,8 +78,8 @@ class MachineSpreadsheetSeeder extends Seeder
                 $locationId = $defaultLoc->id;
             }
 
-            // Handle checklist form
-            $formName = trim($row[3] ?? '');
+            // Handle checklist form (normalized spacing & prefix capitalization)
+            $formName = $this->normalizeFormName($row[3] ?? '');
             if ($formName !== '') {
                 Checklist::firstOrCreate(
                     ['name' => $formName, 'branch_id' => $branch->id],
@@ -107,10 +109,10 @@ class MachineSpreadsheetSeeder extends Seeder
             $percentage = $this->parsePercentage($row[22] ?? null);
             $quantity = ! empty($row[23]) && is_numeric($row[23]) ? (int) $row[23] : 1;
             $poNumber = $this->nullify($row[24] ?? null);
-            $imageUrl = $this->nullify($row[4] ?? null);
+            $imageUrl = $this->parseImageUrl($row[4] ?? null);
 
-            // Format QR Code: "[Nama mesin] / [Nomor Mesin] / ..."
-            $qrValue = Machine::formatQrValue($namaMesin, $finalCode);
+            // Format QR Code: "[Nama mesin] / [Nomor Mesin] / [Nama Form Pemeriksaan]"
+            $qrValue = Machine::formatQrValue($namaMesin, $finalCode, $formName);
 
             $machine = Machine::updateOrCreate(
                 ['code' => $finalCode],
@@ -159,6 +161,22 @@ class MachineSpreadsheetSeeder extends Seeder
                 }
             }
 
+            if (in_array(strtolower(trim($status)), ['stand by', 'standby'], true)) {
+                $hasOngoing = MachineStandby::where('machine_id', $machine->id)->ongoing()->exists();
+                if (! $hasOngoing) {
+                    MachineStandby::create([
+                        'branch_id' => $branch->id,
+                        'machine_id' => $machine->id,
+                        'started_on' => today()->toDateString(),
+                        'ended_on' => null,
+                        'reason' => 'Status awal Stand by dari master data mesin',
+                        'verification_status' => MachineStandby::STATUS_VERIFIED,
+                        'verified_at' => now(),
+                        'verification_note' => 'Inisialisasi otomatis dari seeder spreadsheet.',
+                    ]);
+                }
+            }
+
             $insertedCount++;
         }
 
@@ -167,13 +185,81 @@ class MachineSpreadsheetSeeder extends Seeder
         $this->command?->info("Berhasil mengimpor {$insertedCount} mesin dari spreadsheet.");
     }
 
+    private const PLACEHOLDER_IMAGE_ID = '1ltIjM9KY6o8eHKbGOrLFaemq5YpaW4u4';
+
+    private function isDummyRow(string $rowNo, string $namaMesin, string $rawCode): bool
+    {
+        if ($rowNo === '!!') {
+            return true;
+        }
+
+        $lowerName = strtolower(trim($namaMesin));
+        if (in_array($lowerName, ['example machine', 'uji coba', 'contoh tambah mesin'], true)) {
+            return true;
+        }
+
+        $lowerCode = strtolower(trim($rawCode));
+        if (in_array($lowerCode, ['123456', 'uji 1111', 'cnth-01'], true)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function normalizeLocationName(string $raw): string
+    {
+        $clean = trim((string) preg_replace('/\s+/', ' ', $raw));
+        if ($clean === '') {
+            return '';
+        }
+
+        $map = [
+            'line1 subframe 1' => 'Line 1 Subframe 1',
+            'line 2 wall assy sdt' => 'Line 2 Wall Assy SDT',
+            'gas cutting' => 'Gas Cutting',
+            'press shop' => 'Press Shop',
+            'line 2 body 8 kosong' => 'Line 2 Body 8 KOSONG',
+        ];
+
+        $key = strtolower($clean);
+
+        return $map[$key] ?? $clean;
+    }
+
+    private function normalizeFormName(string $raw): string
+    {
+        $clean = trim((string) preg_replace('/\s+/', ' ', $raw));
+        if ($clean === '') {
+            return '';
+        }
+
+        $clean = (string) preg_replace('/^prd\s+maintenance\s*-\s*/i', 'PRD Maintenance - ', $clean);
+        $clean = (string) preg_replace('/^maintenance\s*-\s*/i', 'Maintenance - ', $clean);
+
+        return trim($clean);
+    }
+
+    private function parseImageUrl(?string $val): ?string
+    {
+        $url = $this->nullify($val);
+        if (! $url) {
+            return null;
+        }
+
+        if (str_contains($url, self::PLACEHOLDER_IMAGE_ID)) {
+            return null;
+        }
+
+        return $url;
+    }
+
     private function nullify(?string $val): ?string
     {
         if ($val === null) {
             return null;
         }
         $val = trim($val);
-        if (in_array(strtolower($val), ['', '-', 'n/a', 'na', 'data tidak tersedia', 'on proccess', 'null'], true)) {
+        if (in_array(strtolower($val), ['', '-', 'n/a', 'na', 'data tidak tersedia', 'on proccess', 'belum produksi', 'null'], true)) {
             return null;
         }
 
@@ -199,20 +285,55 @@ class MachineSpreadsheetSeeder extends Seeder
             return null;
         }
 
-        $formats = ['j/M/y', 'j/M/Y', 'j-M-y', 'j-M-Y', 'Y-m-d', 'd/m/Y'];
+        $normalized = $this->translateIndonesianMonths($val);
+
+        $formats = ['j/M/y', 'j/M/Y', 'j-M-y', 'j-M-Y', 'j M Y', 'j M y', 'Y-m-d', 'd/m/Y'];
         foreach ($formats as $fmt) {
-            $d = DateTime::createFromFormat($fmt, $val);
+            $d = DateTime::createFromFormat('!'.$fmt, $normalized);
             if ($d !== false) {
                 return $d->format('Y-m-d');
             }
         }
 
-        $ts = strtotime($val);
+        // Month-Year only formats (e.g., "Maret-17", "Des-2019", "Februari 2025")
+        $monthYearFormats = ['M-y', 'M-Y', 'M Y', 'M y', 'M/Y', 'M/y'];
+        foreach ($monthYearFormats as $fmt) {
+            $d = DateTime::createFromFormat('!'.$fmt, $normalized);
+            if ($d !== false) {
+                return $d->format('Y-m-01');
+            }
+        }
+
+        $ts = strtotime($normalized);
         if ($ts !== false && $ts > 0) {
             return date('Y-m-d', $ts);
         }
 
         return null;
+    }
+
+    private function translateIndonesianMonths(string $val): string
+    {
+        $replacements = [
+            '/\bjanuari\b/i' => 'Jan',
+            '/\bfebruari\b/i' => 'Feb',
+            '/\bmaret\b/i' => 'Mar',
+            '/\bapril\b/i' => 'Apr',
+            '/\bmei\b/i' => 'May',
+            '/\bjuni\b/i' => 'Jun',
+            '/\bjuli\b/i' => 'Jul',
+            '/\bagustus\b/i' => 'Aug',
+            '/\bags\b/i' => 'Aug',
+            '/\bagu\b/i' => 'Aug',
+            '/\bseptember\b/i' => 'Sep',
+            '/\boktober\b/i' => 'Oct',
+            '/\bokt\b/i' => 'Oct',
+            '/\bnovember\b/i' => 'Nov',
+            '/\bdesember\b/i' => 'Dec',
+            '/\bdes\b/i' => 'Dec',
+        ];
+
+        return (string) preg_replace(array_keys($replacements), array_values($replacements), trim($val));
     }
 
     private function parseDecimal(?string $val): ?float

@@ -9,7 +9,10 @@ use App\Models\Department;
 use App\Models\Inspection;
 use App\Models\Location;
 use App\Models\Machine;
+use App\Models\MachineStandby;
 use App\Models\MaintenanceSchedule;
+use App\Models\ReminderSetting;
+use App\Models\RepairRequest;
 use App\Models\TransferRequest;
 use App\Models\User;
 use App\Policies\BranchPolicy;
@@ -34,7 +37,7 @@ class AuthServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerPolicies();
-        foreach ([Department::class, Location::class, Machine::class, Checklist::class, MaintenanceSchedule::class, Inspection::class, TransferRequest::class, User::class, ActivityLog::class] as $model) {
+        foreach ([Department::class, Location::class, Machine::class, MachineStandby::class, Checklist::class, MaintenanceSchedule::class, ReminderSetting::class, Inspection::class, TransferRequest::class, RepairRequest::class, User::class, ActivityLog::class] as $model) {
             Gate::policy($model, BranchPolicy::class);
         }
         foreach (Access::catalog() as $permission) {

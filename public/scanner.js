@@ -28,9 +28,9 @@
     document.getElementById('start-camera').addEventListener('click', async () => {
         if (starting || running) return;
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-            status.textContent = 'Kamera membutuhkan HTTPS atau localhost. Gunakan kode mesin sementara.'; return;
+            status.textContent = 'Kamera membutuhkan koneksi aman (HTTPS atau localhost). Pastikan browser memiliki izin kamera.'; return;
         }
-        if (typeof jsQR !== 'function') { status.textContent = 'Pembaca QR tidak tersedia. Gunakan kode mesin.'; return; }
+        if (typeof jsQR !== 'function') { status.textContent = 'Modul pembaca QR tidak tersedia. Muat ulang halaman.'; return; }
         starting = true; const current = ++generation;
         try {
             const acquired = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false});
@@ -39,7 +39,7 @@
             if (current !== generation) return;
             video.hidden = false; placeholder.hidden = true; running = true;
             status.textContent = 'Arahkan kamera ke QR mesin.'; tick();
-        } catch (e) { stop(); status.textContent = 'Kamera tidak dapat dibuka. Periksa izin kamera atau gunakan kode mesin.'; }
+        } catch (e) { stop(); status.textContent = 'Kamera tidak dapat dibuka. Periksa izin kamera pada peramban perangkat Anda.'; }
         finally { starting = false; }
     });
     document.getElementById('stop-camera').addEventListener('click', () => { stop(); status.textContent = 'Kamera dihentikan.'; });

@@ -193,4 +193,52 @@ class AdminManagementTest extends TestCase
         $this->assertSame($this->checklist->id, $schedule->checklist_id);
         $this->assertTrue($schedule->active);
     }
+
+    public function test_all_modular_admin_crud_views_render_properly(): void
+    {
+        $machine = Machine::create([
+            'name' => 'CNC Milling',
+            'code' => 'CNC-001',
+            'department_id' => $this->dept->id,
+            'location_id' => $this->loc->id,
+            'branch_id' => $this->branch->id,
+            'active' => true,
+        ]);
+
+        $schedule = MaintenanceSchedule::create([
+            'machine_id' => $machine->id,
+            'checklist_id' => $this->checklist->id,
+            'period' => 'daily',
+            'starts_on' => today(),
+            'weekdays' => [1, 2, 3, 4, 5],
+            'active' => true,
+        ]);
+
+        $recordIds = [
+            'departments' => $this->dept->id,
+            'locations' => $this->loc->id,
+            'machines' => $machine->id,
+            'checklists' => $this->checklist->id,
+            'schedules' => $schedule->id,
+            'users' => $this->admin->id,
+        ];
+
+        foreach ($recordIds as $tab => $id) {
+            // Test Index View
+            $resIndex = $this->actingAs($this->admin)->get(route('admin', ['tab' => $tab]));
+            $resIndex->assertOk();
+
+            // Test Create View
+            $resCreate = $this->actingAs($this->admin)->get(route('admin', ['tab' => $tab, 'action' => 'create']));
+            $resCreate->assertOk();
+            $resCreate->assertSee('Tambah');
+            $resCreate->assertSee('← Kembali ke Daftar');
+
+            // Test Edit View
+            $resEdit = $this->actingAs($this->admin)->get(route('admin', ['tab' => $tab, 'edit' => $id]));
+            $resEdit->assertOk();
+            $resEdit->assertSee('Edit Data');
+            $resEdit->assertSee('← Kembali ke Daftar');
+        }
+    }
 }

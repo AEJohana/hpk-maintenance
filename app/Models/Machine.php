@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class Machine extends Model
 {
@@ -28,14 +29,16 @@ class Machine extends Model
     {
         static::creating(function ($machine) {
             if (empty($machine->qr_value) && ! empty($machine->name) && ! empty($machine->code)) {
-                $machine->qr_value = static::formatQrValue($machine->name, $machine->code);
+                $machine->qr_value = static::formatQrValue($machine->name, $machine->code, $machine->form_name);
             }
         });
     }
 
-    public static function formatQrValue(string $namaMesin, string $noMesin): string
+    public static function formatQrValue(string $namaMesin, string $noMesin, ?string $formName = null): string
     {
-        return trim($namaMesin) . ' / ' . trim($noMesin) . ' / ...';
+        $seg3 = (! empty($formName) && trim($formName) !== '') ? trim($formName) : '...';
+
+        return trim($namaMesin) . ' / ' . trim($noMesin) . ' / ' . $seg3;
     }
 
     public function getQrSvg(int $size = 200): string
@@ -72,5 +75,44 @@ class Machine extends Model
     public function inspections()
     {
         return $this->hasMany(Inspection::class);
+    }
+
+    public function repairRequests()
+    {
+        return $this->hasMany(RepairRequest::class);
+    }
+
+    public function standbys()
+    {
+        return $this->hasMany(MachineStandby::class)->latest('started_on')->latest('id');
+    }
+
+    public function activeStandby()
+    {
+        return $this->hasOne(MachineStandby::class)
+            ->where('verification_status', '!=', MachineStandby::STATUS_CANCELLED)
+            ->whereNull('ended_on')
+            ->latest('started_on')
+            ->latest('id');
+    }
+
+    public function isStandbyOn(?Carbon $date = null): bool
+    {
+        $target = ($date ? $date->copy() : today())->startOfDay();
+
+        if ($this->relationLoaded('standbys')) {
+            return $this->standbys->contains(fn (MachineStandby $s) => $s->coversDate($target));
+        }
+
+        if ($this->relationLoaded('activeStandby')) {
+            if ($this->activeStandby && $this->activeStandby->coversDate($target)) {
+                return true;
+            }
+            if ($target->isToday()) {
+                return false;
+            }
+        }
+
+        return $this->standbys()->activeOn($target)->exists();
     }
 }

@@ -1,44 +1,84 @@
 @extends('layout')
 @section('title','Modul Saya')
 @section('content')
-<div class="heading"><div><span class="eyebrow">RUANG KERJA</span><h1>Modul saya</h1><p class="muted">Selamat datang, {{ auth()->user()->name }}. Pilih modul untuk mulai bekerja.</p></div><span class="workspace-badge">@include('partials.icon', ['name' => 'verification']) Daily check mesin</span></div>
-@if($pendingTransfers)<div class="alert success" role="status"><div><strong>{{ $pendingTransfers }} permintaan perpindahan mesin menunggu keputusan.</strong> <a href="{{ route('reviews') }}#transfers">Buka verifikasi perpindahan →</a></div></div>@endif
 
-@if($myTotal > 0)
-    <div class="card" style="margin-bottom: 24px; background: linear-gradient(135deg, #f8faff 0%, #edf3ff 100%); border-color: #dce6fc;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
-            <div>
-                <span class="eyebrow" style="color: var(--blue);">LINE TANGGUNG JAWAB SAYA</span>
-                <h2 style="margin: 0 0 6px;">{{ $user->location?->name ?? $user->department?->name ?? 'Aset Mesin Saya' }}</h2>
-                <p class="muted" style="margin: 0;">
-                    Terdapat <strong>{{ $myTotal }} aset mesin</strong> di bawah tanggung jawab Anda. 
-                    Hari ini: <strong>{{ $myChecked }} dari {{ $myTotal }} mesin</strong> telah diperiksa.
-                    @if($myNg > 0)
-                        <span class="badge rejected" style="margin-left: 6px;">{{ $myNg }} Temuan NG</span>
-                    @endif
-                </p>
-            </div>
-            <div>
-                <a class="button" href="{{ route('my-assets') }}">
-                    Buka Aset Line Saya →
+<section class="home-hero-panel" aria-label="Ringkasan ruang kerja">
+    <div class="home-hero-main">
+        <div>
+            <h1>Modul saya</h1>
+            <p class="home-hero-sub">Selamat datang, <strong>{{ auth()->user()->name }}</strong>. Pilih modul kerja atau mulai pindai mesin hari ini.</p>
+        </div>
+        <div class="home-hero-actions">
+            @can('inspections.scan')
+                <a class="button btn-amber" href="{{ route('daily') }}">
+                    @include('partials.icon', ['name' => 'daily'])
+                    <span>Scan QR Mesin</span>
                 </a>
+            @endcan
+            @if($myTotal > 0 || ($myStandby ?? 0) > 0)
+                <a class="button btn-navy-outline" href="{{ route('my-assets') }}">Buka Aset Line Saya</a>
+            @endif
+        </div>
+    </div>
+
+    @if($myTotal > 0 || ($myStandby ?? 0) > 0)
+        <div class="home-hero-metrics">
+            <div class="home-metric">
+                <small>Line Tanggung Jawab Saya</small>
+                <strong>{{ $user->location?->name ?? $user->department?->name ?? 'Aset Mesin Saya' }}</strong>
             </div>
+            <div class="home-metric">
+                <small>Mesin Beroperasi</small>
+                <strong>{{ $myTotal }} unit @if(($myStandby ?? 0) > 0)<small style="font-weight: 500; opacity: .85;">(+{{ $myStandby }} standby)</small>@endif</strong>
+            </div>
+            <div class="home-metric">
+                <small>Diperiksa Hari Ini</small>
+                <strong>{{ $myChecked }} / {{ $myTotal }}</strong>
+            </div>
+            <div class="home-metric {{ $myNg > 0 ? 'is-ng' : '' }}">
+                <small>Temuan NG</small>
+                <strong>{{ $myNg }}</strong>
+            </div>
+        </div>
+    @endif
+</section>
+
+@if($pendingTransfers)
+    <div class="alert alert-amber" role="status">
+        @include('partials.icon', ['name' => 'transfers'])
+        <div>
+            <strong>{{ $pendingTransfers }} permintaan perpindahan mesin menunggu keputusan.</strong>
+            <a href="{{ route('reviews') }}#transfers">Buka verifikasi perpindahan</a>
         </div>
     </div>
 @endif
 
 <div class="module-grid">
-    @forelse($modules as $key=>$module)
-        <a class="card module-card" href="{{ route($module['route']) }}">
-            <span class="module-icon module-icon-{{ $key }}">@include('partials.icon', ['name' => $key])</span>
-            <h2>{{ $module['name'] }}</h2><p class="muted">{{ $module['description'] }}</p>
-            <span class="module-action">Buka modul @include('partials.icon', ['name' => 'arrow'])</span>
+    @forelse($modules as $key => $module)
+        <a class="module-card" href="{{ route($module['route']) }}">
+            <div class="module-card-head">
+                <span class="module-icon">@include('partials.icon', ['name' => $key])</span>
+                <h2>{{ $module['name'] }}</h2>
+            </div>
+            <p>{{ $module['description'] }}</p>
+            <span class="module-action">Buka modul</span>
         </a>
     @empty
-        <div class="card empty-state">@include('partials.icon', ['name' => 'home'])<h2>Modul belum tersedia</h2><p>Belum ada modul yang diberikan. Hubungi administrator untuk mendapatkan akses.</p></div>
+        <div class="card empty-state">
+            @include('partials.icon', ['name' => 'home'])
+            <h2>Modul belum tersedia</h2>
+            <p>Belum ada modul yang diberikan. Hubungi administrator untuk mendapatkan akses.</p>
+        </div>
     @endforelse
     @if(auth()->user()->is_admin)
-        <a class="card module-card" href="{{ route('access') }}"><span class="module-icon module-icon-users">@include('partials.icon', ['name' => 'users'])</span><h2>Akun & Akses Modul</h2><p class="muted">Kelola akun pribadi, jabatan, bagian dan modul yang boleh digunakan.</p><span class="module-action">Kelola akun @include('partials.icon', ['name' => 'arrow'])</span></a>
+        <a class="module-card" href="{{ route('access') }}">
+            <div class="module-card-head">
+                <span class="module-icon">@include('partials.icon', ['name' => 'users'])</span>
+                <h2>Akun &amp; Akses Modul</h2>
+            </div>
+            <p>Kelola akun pribadi, jabatan, bagian, dan modul yang boleh digunakan.</p>
+            <span class="module-action">Kelola akun</span>
+        </a>
     @endif
 </div>
 @endsection

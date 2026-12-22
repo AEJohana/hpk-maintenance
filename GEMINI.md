@@ -27,6 +27,9 @@ Panduan dan aturan arsitektur untuk pengembangan proyek **HPK Maintenance** (Kar
      - `trnks_maintenance_schedules` (Jadwal pemeriksaan pemeliharaan)
      - `trnks_inspections` (Hasil dan draft checklist pemeriksaan harian/berkala)
      - `trnks_transfer_requests` (Pengajuan perpindahan penanggung jawab mesin)
+     - `trnks_repair_requests` (Permohonan Perbaikan Mesin / Alat - PPM)
+     - `trnks_repair_request_technicians` (Daftar petugas perbaikan pada PPM)
+     - `trnks_repair_request_parts` (Daftar spare part yang digunakan pada PPM)
      - `trnks_activity_logs` (Audit log riwayat tindakan pengguna)
 
 3. **Tabel Bawaan Framework (System / Framework Tables)**:
@@ -77,16 +80,17 @@ Panduan dan aturan arsitektur untuk pengembangan proyek **HPK Maintenance** (Kar
 
 1. **Format Nilai QR Code**:
    - Nilai QR Code mesin digenerate dengan format terstandarisasi:
-     `"[Nama mesin] / [Nomor Mesin] / ..."`
-   - Contoh: `"GMAW / GMAW-003 / ..."`
+     `"[Nama mesin] / [Nomor Mesin] / [Nama Form Pemeriksaan]"`
+   - Contoh: `"GMAW / GMAW-003 / PRD Maintenance - GMAW"`
    - Segmen ke-1: Nama jenis mesin (misal `GMAW`, `Bubut`, `Overhead Crane`).
    - Separator: spasi garis miring spasi (`" / "`).
    - Segmen ke-2: Nomor/kode unik mesin (misal `GMAW-003`, `taichuan 2`).
-   - Segmen ke-3 dan seterusnya: fleksibel / `...` untuk data tambahan di masa mendatang.
+   - Segmen ke-3: Nama form checklist pemeriksaan harian (misal `PRD Maintenance - GMAW`, atau fallback `...` jika belum terhubung ke formulir).
 
 2. **Mekanisme Pencocokan Scanner (Resilient Lookup)**:
    - Scanner wajib mendukung pencarian langsung berdasarkan kecocokan persis `qr_value`.
    - Sebagai *fallback*, jika tidak ditemukan kecocokan persis dan string mengandung separator `" / "`, sistem memecah string dan mengambil segmen ke-2 (Nomor Mesin) untuk dicocokkan ke kolom `code` pada `mstrs_machines`.
+   - Segmen ke-3 (Nama Form Pemeriksaan) dimanfaatkan sebagai petunjuk checklist (*form hint*) untuk memilih jadwal/checklist pemeriksaan harian yang sesuai.
 
 ---
 

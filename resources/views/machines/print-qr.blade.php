@@ -216,7 +216,7 @@
         <table class="label-details">
             <tr>
                 <td class="label">Merk / Tipe:</td>
-                <td class="value">{{ $machine->brand ?? '—' }} {{ $machine->model ? '('.$machine->model.')' : '' }}</td>
+                <td class="value">{{ $machine->brand ?? '-' }} {{ $machine->model ? '('.$machine->model.')' : '' }}</td>
             </tr>
             <tr>
                 <td class="label">Lokasi:</td>
@@ -226,6 +226,12 @@
                 <td class="label">Bagian:</td>
                 <td class="value">{{ $machine->department->name }}</td>
             </tr>
+            @if($machine->form_name)
+            <tr>
+                <td class="label">Form Checklist:</td>
+                <td class="value">{{ $machine->form_name }}</td>
+            </tr>
+            @endif
             @if($machine->asset_number)
             <tr>
                 <td class="label">Nomor Aset:</td>

@@ -7,7 +7,7 @@
         <h1>Custom Daily Checksheet (MTC-Fo-001)</h1>
         <p class="muted">Kelola template pemeriksaan harian per jenis mesin, atur butir beranak dan opsi NA, tetapkan ke mesin, serta cetak rekap bulanan.</p>
     </div>
-    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+    <div class="heading-actions">
         <a class="button secondary" href="{{ route('checksheets.reports.index') }}">Laporan Bulanan (MTC-Fo-001)</a>
         @can('checklists.create')
             <a class="button" href="{{ route('checksheets.create') }}">+ Buat Template Checksheet</a>
@@ -49,10 +49,10 @@
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col" role="columnheader">Nama Template &amp; Kode Dokumen</th>
-                    <th scope="col" role="columnheader">Struktur Pemeriksaan</th>
-                    <th scope="col" role="columnheader">Mesin Terhubung</th>
-                    <th scope="col" role="columnheader">Status</th>
-                    <th scope="col" role="columnheader">Aksi</th>
+                    <th scope="col" role="columnheader" class="col-nowrap">Struktur Pemeriksaan</th>
+                    <th scope="col" role="columnheader" class="col-nowrap">Mesin Terhubung</th>
+                    <th scope="col" role="columnheader" class="col-nowrap">Status</th>
+                    <th scope="col" role="columnheader" class="col-actions">Aksi</th>
                 </tr>
             </thead>
             <tbody role="rowgroup">
@@ -72,25 +72,25 @@
                                 @endif
                             </div>
                         </td>
-                        <td data-label="Struktur" role="cell">
-                            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <td data-label="Struktur" role="cell" class="col-nowrap">
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
                                 <span class="badge draft">{{ $groupCount }} nomor · {{ $flatCount }} poin</span>
                                 @if($hasNa)
                                     <span class="badge normal">Ada NA</span>
                                 @endif
                             </div>
                         </td>
-                        <td data-label="Mesin Terhubung" role="cell">
+                        <td data-label="Mesin Terhubung" role="cell" class="col-nowrap">
                             <span class="badge normal">{{ $r->machines_count ?? 0 }} mesin</span>
                         </td>
-                        <td data-label="Status" role="cell">
+                        <td data-label="Status" role="cell" class="col-nowrap">
                             @if($r->active)
                                 <span class="badge verified">Aktif</span>
                             @else
                                 <span class="badge rejected">Nonaktif</span>
                             @endif
                         </td>
-                        <td data-label="Aksi" role="cell">
+                        <td data-label="Aksi" role="cell" class="col-actions">
                             <div class="table-actions">
                                 <a class="button secondary small-btn" href="{{ route('checksheets.preview', $r) }}">Preview</a>
                                 @can('checklists.assign')

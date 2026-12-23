@@ -101,6 +101,7 @@ class MyAssetsTest extends TestCase
         // PIC Kepala Regu Aksesoris (Pak Joni)
         $this->pic = User::create([
             'name' => 'Joni',
+            'username' => 'joni.acc',
             'email' => 'joni.acc@hpk.test',
             'password' => Hash::make('password1234'),
             'is_admin' => false,
@@ -115,6 +116,7 @@ class MyAssetsTest extends TestCase
         // Admin
         $this->admin = User::create([
             'name' => 'Super Admin',
+            'username' => 'admin.super',
             'email' => 'admin.super@hpk.test',
             'password' => Hash::make('password1234'),
             'is_admin' => true,
@@ -188,6 +190,7 @@ class MyAssetsTest extends TestCase
     {
         $payload = [
             'name' => 'Budi Santoso',
+            'username' => 'budi.line',
             'email' => 'budi.line@hpk.test',
             'password' => 'password1234',
             'position' => 'Kepala Regu Subframe',
@@ -201,7 +204,7 @@ class MyAssetsTest extends TestCase
         $response = $this->actingAs($this->admin)->post(route('admin.save', 'users'), $payload);
         $response->assertRedirect();
 
-        $user = User::where('email', 'budi.line@hpk.test')->firstOrFail();
+        $user = User::where('username', 'budi.line')->firstOrFail();
         $this->assertSame($this->lineSubframe->id, $user->location_id);
     }
 

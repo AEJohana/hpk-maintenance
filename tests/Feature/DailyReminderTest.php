@@ -95,6 +95,7 @@ class DailyReminderTest extends TestCase
 
         $this->operatorA = User::create([
             'name' => 'Operator Line A',
+            'username' => 'op.linea',
             'email' => 'op.linea@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,
@@ -106,6 +107,7 @@ class DailyReminderTest extends TestCase
 
         $this->monitoringOnly = User::create([
             'name' => 'Viewer Monitoring',
+            'username' => 'viewer',
             'email' => 'viewer@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,
@@ -117,6 +119,7 @@ class DailyReminderTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Administrator',
+            'username' => 'admin.reminder',
             'email' => 'admin@test.example',
             'password' => Hash::make('password1234'),
             'is_admin' => true,

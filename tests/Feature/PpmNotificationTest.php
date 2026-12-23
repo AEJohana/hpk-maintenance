@@ -73,6 +73,7 @@ class PpmNotificationTest extends TestCase
     {
         $user = User::create([
             'name' => $name,
+            'username' => strstr($email, '@', true) ?: $email,
             'email' => $email,
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,

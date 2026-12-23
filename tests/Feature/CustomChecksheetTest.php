@@ -47,6 +47,7 @@ class CustomChecksheetTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin HPK',
+            'username' => 'admin.hpk',
             'email' => 'admin@hpk.test',
             'password' => Hash::make('password1234'),
             'is_admin' => true,
@@ -56,6 +57,7 @@ class CustomChecksheetTest extends TestCase
 
         $this->mtcUser = User::create([
             'name' => 'Pradana MTC',
+            'username' => 'pradana.mtc',
             'email' => 'pradana@hpk.test',
             'password' => Hash::make('password1234'),
             'is_admin' => false,
@@ -67,6 +69,7 @@ class CustomChecksheetTest extends TestCase
 
         $this->operator = User::create([
             'name' => 'Ali Rachman Hakim',
+            'username' => 'ali.rachman',
             'email' => 'ali@hpk.test',
             'password' => Hash::make('password1234'),
             'is_admin' => false,
@@ -101,6 +104,7 @@ class CustomChecksheetTest extends TestCase
         // Admin can assign daily_checksheets module to a personal account
         $this->actingAs($this->admin)->post('/admin/users', [
             'name' => 'Staff MTC',
+            'username' => 'staff.mtc',
             'email' => 'staff.mtc@hpk.test',
             'password' => 'password1234',
             'position' => 'Teknisi Maintenance',
@@ -109,7 +113,7 @@ class CustomChecksheetTest extends TestCase
             'modules' => ['daily_checksheets'],
         ])->assertRedirect();
 
-        $staffMtc = User::where('email', 'staff.mtc@hpk.test')->firstOrFail();
+        $staffMtc = User::where('username', 'staff.mtc')->firstOrFail();
         $this->assertTrue($staffMtc->hasModule('daily_checksheets'));
         $this->assertTrue($staffMtc->can('checklists.assign'));
         $this->assertTrue($staffMtc->can('checklists.report'));

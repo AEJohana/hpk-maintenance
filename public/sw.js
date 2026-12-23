@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hpk-mtc-shell-v6';
+const CACHE_NAME = 'hpk-mtc-shell-v8';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_ASSETS = [
     OFFLINE_URL,

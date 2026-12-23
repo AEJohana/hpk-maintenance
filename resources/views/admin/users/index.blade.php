@@ -46,7 +46,7 @@
         <table class="responsive-table" role="table">
             <thead role="rowgroup">
                 <tr role="row">
-                    <th scope="col" role="columnheader">Nama & Email</th>
+                    <th scope="col" role="columnheader">Nama & Username</th>
                     <th scope="col" role="columnheader">Jabatan & Bagian</th>
                     <th scope="col" role="columnheader">Tipe Akun</th>
                     <th scope="col" role="columnheader">Status</th>
@@ -56,9 +56,9 @@
             <tbody role="rowgroup">
                 @forelse($records as $r)
                     <tr role="row">
-                        <td data-label="Nama & Email" role="cell">
+                        <td data-label="Nama & Username" role="cell">
                             <strong>{{ $r->name }}</strong>
-                            <div class="muted">{{ $r->email }}</div>
+                            <div class="muted">{{ $r->username }}@if($r->email) · {{ $r->email }}@endif</div>
                         </td>
                         <td data-label="Jabatan & Bagian" role="cell">
                             <div>{{ $r->position ?? '-' }}</div>

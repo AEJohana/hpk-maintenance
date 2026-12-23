@@ -89,6 +89,7 @@ class MachineStandbyTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Administrator',
+            'username' => 'admin.sb',
             'email' => 'admin.sb@test.example',
             'password' => Hash::make('password1234'),
             'is_admin' => true,
@@ -97,6 +98,7 @@ class MachineStandbyTest extends TestCase
 
         $this->operatorLine1 = User::create([
             'name' => 'Operator Line 1',
+            'username' => 'op1.sb',
             'email' => 'op1.sb@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,
@@ -108,6 +110,7 @@ class MachineStandbyTest extends TestCase
 
         $this->operatorLine2 = User::create([
             'name' => 'Operator Line 2',
+            'username' => 'op2.sb',
             'email' => 'op2.sb@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,
@@ -119,6 +122,7 @@ class MachineStandbyTest extends TestCase
 
         $this->verifier = User::create([
             'name' => 'Verifikator MTC',
+            'username' => 'verif.sb',
             'email' => 'verif.sb@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,
@@ -128,6 +132,7 @@ class MachineStandbyTest extends TestCase
 
         $this->verifierBranchB = User::create([
             'name' => 'Verifikator Cabang B',
+            'username' => 'verifb.sb',
             'email' => 'verifb.sb@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branchB->id,

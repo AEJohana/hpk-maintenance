@@ -56,6 +56,7 @@ class PerformanceRegressionTest extends TestCase
 
         $operator = User::create([
             'name' => 'Operator Perf',
+            'username' => 'op.perf',
             'email' => 'op.perf@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $branch->id,
@@ -68,6 +69,7 @@ class PerformanceRegressionTest extends TestCase
 
         $admin = User::create([
             'name' => 'Admin Perf',
+            'username' => 'admin.perf',
             'email' => 'admin.perf@test.example',
             'password' => Hash::make('password1234'),
             'is_admin' => true,

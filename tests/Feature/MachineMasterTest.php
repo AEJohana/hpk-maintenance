@@ -93,6 +93,7 @@ class MachineMasterTest extends TestCase
 
         $user = User::create([
             'name' => 'Operator',
+            'username' => 'operator.qr',
             'email' => 'operator@test.example',
             'password' => Hash::make('password1234'),
             'department_id' => $dept->id,
@@ -232,6 +233,7 @@ class MachineMasterTest extends TestCase
 
         $user = User::create([
             'name' => 'Admin User',
+            'username' => 'admin.qr',
             'email' => 'admin@test.example',
             'password' => Hash::make('password1234'),
             'is_admin' => true,
@@ -257,6 +259,7 @@ class MachineMasterTest extends TestCase
     {
         $user = User::create([
             'name' => 'Budi Santoso',
+            'username' => 'budi.santoso',
             'email' => 'budi@test.example',
             'password' => Hash::make('password1234'),
             'is_admin' => true,

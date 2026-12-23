@@ -72,9 +72,11 @@ class PpmModuleTest extends TestCase
 
     private function makeUser(array $modules = [], bool $admin = false, ?int $branchId = null, ?int $deptId = null, string $position = 'Staf'): User
     {
+        $uid = uniqid('ppm_');
         $user = User::create([
-            'name' => $position.' '.uniqid(),
-            'email' => uniqid('ppm_').'@test.example',
+            'name' => $position.' '.$uid,
+            'username' => $uid,
+            'email' => $uid.'@test.example',
             'password' => Hash::make('password1234'),
             'is_admin' => $admin,
             'active' => true,

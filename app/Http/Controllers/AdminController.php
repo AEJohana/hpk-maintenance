@@ -83,6 +83,7 @@ class AdminController extends Controller
                     'components' => $query->where(fn ($sq) => $sq->where('name', 'like', "%{$q}%")
                         ->orWhere('code', 'like', "%{$q}%")),
                     'users' => $query->where(fn ($sq) => $sq->where('name', 'like', "%{$q}%")
+                        ->orWhere('username', 'like', "%{$q}%")
                         ->orWhere('email', 'like', "%{$q}%")
                         ->orWhere('position', 'like', "%{$q}%")),
                     'schedules' => $query->whereHas('machine', fn ($mq) => $mq->where('code', 'like', "%{$q}%")
@@ -332,9 +333,14 @@ class AdminController extends Controller
     private function saveUser(Request $request, User $record)
     {
         abort_unless(auth()->user()->is_admin, 403);
+        $request->merge([
+            'username' => mb_strtolower(trim((string) $request->input('username', ''))),
+            'email' => filled($request->input('email')) ? mb_strtolower(trim((string) $request->input('email'))) : null,
+        ]);
         $data = $request->validate([
             'name' => 'required|string|max:100',
-            'email' => ['required', 'email', 'max:150', Rule::unique(User::class)->ignore($record->id)],
+            'username' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9._-]+$/', Rule::unique(User::class)->ignore($record->id)],
+            'email' => ['nullable', 'email', 'max:150', Rule::unique(User::class)->ignore($record->id)],
             'position' => 'nullable|string|max:100',
             'password' => [$record->exists ? 'nullable' : 'required', 'string', 'min:10', 'max:100'],
             'is_admin' => 'required|boolean',
@@ -343,6 +349,8 @@ class AdminController extends Controller
             'location_id' => ['nullable', 'exists:'.(new Location)->getTable().',id'],
             'modules' => 'sometimes|array',
             'modules.*' => ['required', 'string', 'distinct', Rule::in(array_keys(Modules::all()))],
+        ], [
+            'username.regex' => 'Username hanya boleh berisi huruf kecil, angka, titik (.), garis bawah (_), atau tanda hubung (-).',
         ]);
         $modules = $data['modules'] ?? [];
         unset($data['modules']);

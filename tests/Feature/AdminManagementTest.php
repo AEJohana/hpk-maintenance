@@ -38,6 +38,7 @@ class AdminManagementTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin Sistem',
+            'username' => 'admin.sistem',
             'email' => 'admin@test.example',
             'password' => Hash::make('password1234'),
             'is_admin' => true,

@@ -77,6 +77,7 @@ class InspectionCompletionPhotoTest extends TestCase
 
         $this->operator = User::create([
             'name' => 'Ali Rachman Hakim',
+            'username' => 'ali.photo',
             'email' => 'ali.photo@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,
@@ -88,6 +89,7 @@ class InspectionCompletionPhotoTest extends TestCase
 
         $this->otherOperator = User::create([
             'name' => 'Operator QC',
+            'username' => 'qc.photo',
             'email' => 'qc.photo@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,
@@ -98,6 +100,7 @@ class InspectionCompletionPhotoTest extends TestCase
 
         $this->verifier = User::create([
             'name' => 'Verifikator MTC',
+            'username' => 'verif.photo',
             'email' => 'verif.photo@test.example',
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,

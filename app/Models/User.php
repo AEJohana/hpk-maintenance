@@ -24,6 +24,7 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'name',
+        'username',
         'email',
         'password',
         'role',
@@ -127,6 +128,17 @@ class User extends Authenticatable
     public function branch()
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    public function setUsernameAttribute(?string $value): void
+    {
+        $this->attributes['username'] = $value === null ? null : mb_strtolower(trim($value));
+    }
+
+    public function setEmailAttribute(?string $value): void
+    {
+        $trimmed = $value === null ? null : mb_strtolower(trim($value));
+        $this->attributes['email'] = $trimmed === '' ? null : $trimmed;
     }
 
     public function getRoleAttribute($legacy)

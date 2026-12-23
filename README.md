@@ -8,7 +8,7 @@ Aplikasi Laravel untuk pemeriksaan harian mesin oleh akun bagian, melalui QR ata
 2. Salin `.env.example` ke `.env` hanya untuk instalasi baru. Atur koneksi MySQL, APP_URL dan APP_TIMEZONE sesuai pabrik (default Asia/Jakarta).
 3. Jalankan `php artisan key:generate` hanya jika APP_KEY belum tersedia.
 4. Jalankan `php artisan migrate`.
-5. Buat admin: `php artisan maintenance:admin admin@perusahaan.co.id`. Masukkan kata sandi minimal 10 karakter melalui prompt tersembunyi. Tidak tersedia akun atau kata sandi bawaan.
+5. Buat admin: `php artisan maintenance:admin admin`. Masukkan kata sandi minimal 10 karakter melalui prompt tersembunyi. Tidak tersedia akun atau kata sandi bawaan.
 6. Arahkan document root web server ke direktori `public`, kemudian buka `/login`. Untuk uji lokal bisa memakai `php artisan serve`.
 
 Tidak membutuhkan build Node/Vite untuk halaman maintenance ini.
@@ -55,7 +55,7 @@ Cadangkan database MySQL dan direktori `storage/app` secara berpasangan. Pertaha
 
 ## Akun pribadi dan akses modul
 
-Masuk sebagai Administrator, buka **Akun & Akses Modul**. Buat akun atas nama orang, isi jabatan (misalnya Kepala Regu Produksi), bagian, email pribadi, dan kata sandi. Pilih **Pengguna modul**, lalu centang modul yang diberikan. Administrator sistem mengelola seluruh akun dan akses; pengguna modul tidak dapat memberikan izin kepada dirinya sendiri.
+Masuk sebagai Administrator, buka **Akun & Akses Modul**. Buat akun atas nama orang, isi jabatan (misalnya Kepala Regu Produksi), bagian, username, dan kata sandi. Pilih **Pengguna modul**, lalu centang modul yang diberikan. Administrator sistem mengelola seluruh akun dan akses; pengguna modul tidak dapat memberikan izin kepada dirinya sendiri.
 
 Modul tersedia: Monitoring Mesin, Pemeriksaan Harian, Verifikasi Pemeriksaan, Verifikasi Perpindahan Mesin, Master Data, dan Audit Aktivitas. Satu akun dapat memakai beberapa modul. Bagian wajib dipilih untuk akun Pemeriksaan Harian. Halaman awal **Modul Saya** hanya menampilkan modul yang diberikan. Akun tanpa modul tetap dapat login dan melihat petunjuk untuk menghubungi Admin. Hak dicabut dan akun dinonaktifkan berlaku pada permintaan berikutnya, termasuk sesi yang sudah aktif.
 

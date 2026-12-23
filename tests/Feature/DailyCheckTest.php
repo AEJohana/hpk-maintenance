@@ -55,7 +55,7 @@ class DailyCheckTest extends TestCase
 
     private function account($name, $role, $department = null): User
     {
-        $user = User::create(['name' => $name, 'email' => "$name@example.test", 'password' => Hash::make('password1234'), 'is_admin' => $role === 'admin', 'role' => $role, 'active' => true, 'role_id' => AccessRole::where('type', $role)->first()->id, 'branch_id' => $role === 'admin' ? null : Branch::first()->id, 'department_id' => $department]);
+        $user = User::create(['name' => $name, 'username' => $name, 'email' => "$name@example.test", 'password' => Hash::make('password1234'), 'is_admin' => $role === 'admin', 'role' => $role, 'active' => true, 'role_id' => AccessRole::where('type', $role)->first()->id, 'branch_id' => $role === 'admin' ? null : Branch::first()->id, 'department_id' => $department]);
         $modules = match ($role) {
             'department' => ['monitoring', 'daily'], 'maintenance' => ['monitoring', 'verification', 'transfers'], default => []
         };
@@ -89,8 +89,8 @@ class DailyCheckTest extends TestCase
 
     public function test_login_session_and_role_guards(): void
     {
-        $this->post('/login', ['email' => $this->a->email, 'password' => 'bad'])->assertSessionHasErrors();
-        $this->post('/login', ['email' => $this->a->email, 'password' => 'password1234'])->assertRedirect('/');
+        $this->post('/login', ['username' => $this->a->username, 'password' => 'bad'])->assertSessionHasErrors('username');
+        $this->post('/login', ['username' => $this->a->username, 'password' => 'password1234'])->assertRedirect('/');
         $this->get('/admin')->assertForbidden();
         $this->get('/reviews')->assertForbidden();
         $this->post('/logout')->assertRedirect('/login');
@@ -254,6 +254,6 @@ class DailyCheckTest extends TestCase
         }
         $this->post('/admin/departments', ['name' => 'Utilities'])->assertRedirect();
         $this->assertDatabaseHas(Department::class, ['name' => 'Utilities']);
-        $this->post('/admin/users', ['name' => 'Utility', 'email' => 'utility@example.test', 'password' => 'password1234', 'modules' => ['daily'], 'is_admin' => 0, 'active' => 1])->assertSessionHasErrors('department_id');
+        $this->post('/admin/users', ['name' => 'Utility', 'username' => 'utility', 'email' => 'utility@example.test', 'password' => 'password1234', 'modules' => ['daily'], 'is_admin' => 0, 'active' => 1])->assertSessionHasErrors('department_id');
     }
 }

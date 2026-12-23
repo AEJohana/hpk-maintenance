@@ -4,8 +4,9 @@
         <input id="user-name" name="name" value="{{ old('name', $record?->name) }}" required maxlength="100">
     </div>
     <div>
-        <label for="user-email">Email Login <span class="required">*</span></label>
-        <input id="user-email" type="email" name="email" value="{{ old('email', $record?->email) }}" required maxlength="150">
+        <label for="user-username">Username Login <span class="required">*</span></label>
+        <input id="user-username" type="text" name="username" value="{{ old('username', $record?->username) }}" required maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Contoh: budi.santoso">
+        <small class="muted">Gunakan huruf kecil, angka, titik (.), garis bawah (_), atau tanda hubung (-).</small>
     </div>
 </div>
 
@@ -31,9 +32,15 @@
     </div>
 </div>
 
-<div>
-    <label for="user-pos">Jabatan</label>
-    <input id="user-pos" name="position" value="{{ old('position', $record?->position) }}" placeholder="Contoh: Kepala Regu Aksesoris, Operator Las" maxlength="100">
+<div class="grid">
+    <div>
+        <label for="user-pos">Jabatan</label>
+        <input id="user-pos" name="position" value="{{ old('position', $record?->position) }}" placeholder="Contoh: Kepala Regu Aksesoris, Operator Las" maxlength="100">
+    </div>
+    <div>
+        <label for="user-email">Email (Opsional)</label>
+        <input id="user-email" type="email" name="email" value="{{ old('email', $record?->email) }}" maxlength="150" placeholder="Opsional, contoh: nama@perusahaan.co.id">
+    </div>
 </div>
 
 <div class="grid">

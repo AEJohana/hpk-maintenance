@@ -17,12 +17,12 @@
     </div>
     <section class="card login" aria-labelledby="login-title">
         <h2 id="login-title">Masuk akun</h2>
-        <p class="muted">Gunakan email dan kata sandi akun kerja Anda.</p>
+        <p class="muted">Gunakan username dan kata sandi akun kerja Anda.</p>
         <form method="post" action="{{ url('/login') }}" class="stack">
             @csrf
             <div>
-                <label for="email">Email akun</label>
-                <input id="email" type="email" name="email" value="{{ old('email') }}" required autocomplete="username" inputmode="email" placeholder="nama@perusahaan.co.id" @if($errors->has('email')) aria-invalid="true" @endif>
+                <label for="username">Username</label>
+                <input id="username" type="text" name="username" value="{{ old('username') }}" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Masukkan username" @if($errors->has('username')) aria-invalid="true" @endif>
             </div>
             <div>
                 <label for="password">Kata sandi</label>

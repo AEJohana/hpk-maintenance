@@ -9,9 +9,15 @@ class AuthController extends Controller
 {
     public function login(Request $request)
     {
-        $credentials = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
-        if (! Auth::attempt($credentials + ['active' => true])) {
-            return back()->withErrors(['email' => 'Email atau kata sandi tidak sesuai.'])->onlyInput('email');
+        $credentials = $request->validate([
+            'username' => ['required', 'string', 'max:100'],
+            'password' => ['required', 'string'],
+        ]);
+
+        $username = mb_strtolower(trim($credentials['username']));
+
+        if (! Auth::attempt(['username' => $username, 'password' => $credentials['password'], 'active' => true])) {
+            return back()->withErrors(['username' => 'Username atau kata sandi tidak sesuai.'])->onlyInput('username');
         }
         $request->session()->regenerate();
 

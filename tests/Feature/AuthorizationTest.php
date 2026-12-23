@@ -25,7 +25,8 @@ class AuthorizationTest extends TestCase
 
     private function user(array $modules = [], bool $admin = false, int $branch = 1, ?int $department = null): User
     {
-        $u = User::create(['name' => 'Kepala Regu '.uniqid(), 'email' => uniqid().'@test.example', 'password' => Hash::make('password1234'), 'is_admin' => $admin, 'active' => true, 'position' => 'Kepala Regu Produksi', 'branch_id' => $admin ? null : $branch, 'department_id' => $department]);
+        $uid = uniqid('u_');
+        $u = User::create(['name' => 'Kepala Regu '.$uid, 'username' => $uid, 'email' => $uid.'@test.example', 'password' => Hash::make('password1234'), 'is_admin' => $admin, 'active' => true, 'position' => 'Kepala Regu Produksi', 'branch_id' => $admin ? null : $branch, 'department_id' => $department]);
         foreach ($modules as $module) {
             DB::table((new \App\Models\UserModule)->getTable())->insert(['user_id' => $u->id, 'module' => $module]);
         }
@@ -49,9 +50,9 @@ class AuthorizationTest extends TestCase
         $m = $this->machine();
         $admin = $this->user([], true);
         $this->actingAs($admin)->get('/admin?tab=users')->assertOk()->assertSee('Akses modul')->assertDontSee('Branch Admin')->assertDontSee('Filter cabang');
-        $payload = ['name' => 'Budi', 'email' => 'budi@test.example', 'password' => 'password1234', 'position' => 'Kepala Regu', 'is_admin' => 0, 'active' => 1, 'department_id' => $m->department_id, 'modules' => ['daily']];
+        $payload = ['name' => 'Budi', 'username' => 'budi', 'email' => 'budi@test.example', 'password' => 'password1234', 'position' => 'Kepala Regu', 'is_admin' => 0, 'active' => 1, 'department_id' => $m->department_id, 'modules' => ['daily']];
         $this->post('/admin/users', $payload)->assertRedirect();
-        $budi = User::where('email', $payload['email'])->firstOrFail();
+        $budi = User::where('username', $payload['username'])->firstOrFail();
         $this->assertTrue($budi->hasModule('daily'));
         $this->assertNull($budi->role_id);
         $this->actingAs($budi)->get('/')->assertOk()->assertSee('Pemeriksaan Harian')->assertDontSee('Buka verifikasi perpindahan');
@@ -107,7 +108,7 @@ class AuthorizationTest extends TestCase
         $u->update(['active' => false]);
         $this->get('/')->assertForbidden();
         $this->post('/logout')->assertRedirect('/login');
-        $this->post('/login', ['email' => $u->email, 'password' => 'password1234'])->assertSessionHasErrors('email');
+        $this->post('/login', ['username' => $u->username, 'password' => 'password1234'])->assertSessionHasErrors('username');
         $this->assertGuest();
     }
 
@@ -115,11 +116,11 @@ class AuthorizationTest extends TestCase
     {
         $admin = $this->user([], true);
         $this->actingAs($admin);
-        $payload = ['name' => 'KR', 'email' => 'kr@test.example', 'password' => 'password1234', 'is_admin' => 0, 'active' => 1, 'modules' => ['daily']];
+        $payload = ['name' => 'KR', 'username' => 'kr', 'email' => 'kr@test.example', 'password' => 'password1234', 'is_admin' => 0, 'active' => 1, 'modules' => ['daily']];
         $this->post('/admin/users', $payload)->assertSessionHasErrors('department_id');
         $payload['modules'] = ['unknown'];
         $this->post('/admin/users', $payload)->assertSessionHasErrors('modules.0');
-        $this->post('/admin/users', ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email, 'is_admin' => 1, 'active' => 0])->assertStatus(422);
+        $this->post('/admin/users', ['id' => $admin->id, 'name' => $admin->name, 'username' => $admin->username, 'email' => $admin->email, 'is_admin' => 1, 'active' => 0])->assertStatus(422);
         $this->post('/access/roles', [])->assertNotFound();
         $this->post('/access/branches', [])->assertNotFound();
     }

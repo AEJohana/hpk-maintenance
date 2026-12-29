@@ -10,11 +10,15 @@ Panduan dan aturan arsitektur untuk pengembangan proyek **HPK Maintenance** (Kar
    - Seluruh tabel yang menyimpan data referensi/master data **wajib** menggunakan awalan `mstrs_`.
    - Daftar tabel master:
      - `mstrs_branches` (Data cabang)
-     - `mstrs_departments` (Data bagian/departemen)
-     - `mstrs_locations` (Data penempatan fisik/lokasi/line)
+     - `mstrs_departments` (Data bagian/departemen — legacy, dipertahankan nullable demi riwayat historis)
+     - `mstrs_locations` (Data penempatan fisik/area/lokasi/line)
+     - `mstrs_user_locations` (Pemetaan multi-lokasi per akun pengguna; 1 akun dapat memegang beberapa area/lokasi)
      - `mstrs_machines` (Data mesin)
      - `mstrs_components` (Data sub-komponen mesin/sparepart)
-     - `mstrs_checklists` (Template checklist form pemeliharaan)
+     - `mstrs_checklists` (Template checklist form pemeliharaan harian)
+     - `mstrs_pm_forms` (Template form checklist Preventive Maintenance berkala)
+     - `mstrs_pm_form_machines` (Relasi eksplisit mesin terhadap form PM)
+     - `mstrs_pm_excel_templates` (Template cetak Excel `.xlsx` fleksibel berversi untuk PM)
      - `mstrs_users` (Data pengguna/akun)
      - `mstrs_user_modules` (Pemetaan hak akses modul pengguna)
      - `mstrs_roles` (Peran pengguna legacy)
@@ -30,6 +34,7 @@ Panduan dan aturan arsitektur untuk pengembangan proyek **HPK Maintenance** (Kar
      - `trnks_repair_requests` (Permohonan Perbaikan Mesin / Alat - PPM)
      - `trnks_repair_request_technicians` (Daftar petugas perbaikan pada PPM)
      - `trnks_repair_request_parts` (Daftar spare part yang digunakan pada PPM)
+     - `trnks_pm_reports` (Laporan Preventive Maintenance berkala, approval 2 tahap & arsip cetak)
      - `trnks_activity_logs` (Audit log riwayat tindakan pengguna)
 
 3. **Tabel Bawaan Framework (System / Framework Tables)**:

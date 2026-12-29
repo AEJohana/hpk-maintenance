@@ -7,6 +7,9 @@ use App\Http\Controllers\ChecksheetController;
 use App\Http\Controllers\DailyCheckController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MachineStandbyController;
+use App\Http\Controllers\PmExcelTemplateController;
+use App\Http\Controllers\PmFormController;
+use App\Http\Controllers\PmReportController;
 use App\Http\Controllers\PpmController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\ReviewController;
@@ -26,12 +29,13 @@ Route::middleware(['auth', AccountAccess::class])->group(function () {
     Route::get('/audit', [AccessController::class, 'audit'])->name('audit');
     Route::get('/', function () {
         $user = auth()->user();
-        $modules = collect(Modules::all())->filter(fn ($module, $key) => $user->hasModule($key) && ($key !== 'daily' || $user->department_id));
+        $user->loadMissing('locations');
+        $modules = collect(Modules::all())->filter(fn ($module, $key) => $user->hasModule($key) && ($key !== 'daily' || $user->is_admin || $user->hasAssignedLocations()));
         $pendingTransfers = $user->can('transfers.decide') ? Access::scope(TransferRequest::query())->where('status', 'pending')->count() : 0;
 
         $today = today();
         $myMachines = $user->myMachinesQuery()
-            ->select(['id', 'department_id', 'location_id', 'active'])
+            ->select(['id', 'location_id', 'active'])
             ->where('active', true)
             ->with([
                 'inspections' => fn ($q) => $q->select(['id', 'machine_id', 'inspection_date', 'status', 'answers'])->whereDate('inspection_date', $today),
@@ -89,6 +93,47 @@ Route::middleware(['auth', AccountAccess::class])->group(function () {
         Route::post('/{repairRequest}/report', [PpmController::class, 'report'])->whereNumber('repairRequest')->name('report');
         Route::post('/{repairRequest}/approve', [PpmController::class, 'approve'])->whereNumber('repairRequest')->name('approve');
         Route::post('/{repairRequest}/handover', [PpmController::class, 'handover'])->whereNumber('repairRequest')->name('handover');
+    });
+    Route::prefix('pm')->name('pm.')->group(function () {
+        Route::get('/', [PmReportController::class, 'index'])->name('index');
+        Route::get('/scan', [PmReportController::class, 'scanPage'])->name('scan');
+        Route::post('/scan', [PmReportController::class, 'resolveScan'])->name('scan.resolve');
+        Route::post('/scan/clear', [PmReportController::class, 'clearScan'])->name('scan.clear');
+        Route::post('/', [PmReportController::class, 'store'])->name('store');
+        Route::post('/batch-zip', [PmReportController::class, 'batchZip'])->name('batch-zip');
+        Route::get('/{pmReport}', [PmReportController::class, 'show'])->whereNumber('pmReport')->name('show');
+        Route::post('/{pmReport}/save', [PmReportController::class, 'save'])->whereNumber('pmReport')->name('save');
+        Route::post('/{pmReport}/examine', [PmReportController::class, 'examine'])->whereNumber('pmReport')->name('examine');
+        Route::post('/{pmReport}/approve', [PmReportController::class, 'approve'])->whereNumber('pmReport')->name('approve');
+        Route::post('/{pmReport}/regenerate', [PmReportController::class, 'regenerate'])->whereNumber('pmReport')->name('regenerate');
+        Route::get('/{pmReport}/preview', [PmReportController::class, 'preview'])->whereNumber('pmReport')->name('preview');
+        Route::get('/{pmReport}/download/{format}', [PmReportController::class, 'download'])
+            ->whereNumber('pmReport')->whereIn('format', ['pdf', 'xlsx'])->name('download');
+        Route::get('/{pmReport}/photos/{fieldKey}', [PmReportController::class, 'photo'])->whereNumber('pmReport')->name('photo');
+        Route::get('/{pmReport}/signatures/{slot}', [PmReportController::class, 'signature'])
+            ->whereNumber('pmReport')->whereIn('slot', ['examination', 'approval'])->name('signature');
+
+        Route::prefix('forms')->name('forms.')->group(function () {
+            Route::get('/', [PmFormController::class, 'index'])->name('index');
+            Route::get('/create', [PmFormController::class, 'create'])->name('create');
+            Route::post('/', [PmFormController::class, 'store'])->name('store');
+            Route::get('/import', [PmFormController::class, 'importForm'])->name('import.form');
+            Route::post('/import/preview', [PmFormController::class, 'importPreview'])->name('import.preview');
+            Route::post('/import/commit', [PmFormController::class, 'importCommit'])->name('import.commit');
+            Route::get('/{pmForm}/edit', [PmFormController::class, 'edit'])->whereNumber('pmForm')->name('edit');
+            Route::post('/{pmForm}', [PmFormController::class, 'update'])->whereNumber('pmForm')->name('update');
+            Route::post('/{pmForm}/toggle-active', [PmFormController::class, 'toggleActive'])->whereNumber('pmForm')->name('toggle-active');
+            Route::get('/{pmForm}/assign', [PmFormController::class, 'assignForm'])->whereNumber('pmForm')->name('assign.form');
+            Route::post('/{pmForm}/assign', [PmFormController::class, 'assign'])->whereNumber('pmForm')->name('assign');
+        });
+
+        Route::prefix('templates')->name('templates.')->group(function () {
+            Route::get('/', [PmExcelTemplateController::class, 'index'])->name('index');
+            Route::post('/', [PmExcelTemplateController::class, 'store'])->name('store');
+            Route::get('/{pmExcelTemplate}/download', [PmExcelTemplateController::class, 'download'])->whereNumber('pmExcelTemplate')->name('download');
+            Route::post('/{pmExcelTemplate}/toggle-active', [PmExcelTemplateController::class, 'toggleActive'])->whereNumber('pmExcelTemplate')->name('toggle-active');
+            Route::post('/{pmExcelTemplate}/revalidate', [PmExcelTemplateController::class, 'revalidate'])->whereNumber('pmExcelTemplate')->name('revalidate');
+        });
     });
     Route::prefix('checksheets')->name('checksheets.')->group(function () {
         Route::get('/', [ChecksheetController::class, 'index'])->name('index');

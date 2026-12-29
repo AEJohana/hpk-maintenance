@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
-use App\Models\Department;
+use App\Models\Location;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -75,7 +75,7 @@ class UsernameAuthTest extends TestCase
     public function test_admin_can_create_search_and_update_account_using_username_without_email(): void
     {
         $branch = Branch::firstOrCreate(['name' => 'Cabang Utama']);
-        $dept = Department::create(['name' => 'Produksi Las', 'branch_id' => $branch->id]);
+        $loc = Location::create(['name' => 'Line Las 1', 'area' => 'Pabrik', 'branch_id' => $branch->id]);
 
         $admin = User::create([
             'name' => 'Admin Utama',
@@ -95,7 +95,7 @@ class UsernameAuthTest extends TestCase
             'password' => 'password1234',
             'is_admin' => 0,
             'active' => 1,
-            'department_id' => $dept->id,
+            'location_ids' => [$loc->id],
             'modules' => ['daily'],
         ])->assertRedirect(route('admin', ['tab' => 'users']));
 
@@ -116,7 +116,7 @@ class UsernameAuthTest extends TestCase
             'password' => 'password1234',
             'is_admin' => 0,
             'active' => 1,
-            'department_id' => $dept->id,
+            'location_ids' => [$loc->id],
         ])->assertSessionHasErrors('username');
 
         // Invalid username characters rejected
@@ -126,7 +126,7 @@ class UsernameAuthTest extends TestCase
             'password' => 'password1234',
             'is_admin' => 0,
             'active' => 1,
-            'department_id' => $dept->id,
+            'location_ids' => [$loc->id],
         ])->assertSessionHasErrors('username');
     }
 

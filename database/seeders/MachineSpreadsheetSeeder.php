@@ -23,7 +23,6 @@ class MachineSpreadsheetSeeder extends Seeder
         }
 
         $branch = Branch::firstOrCreate(['name' => 'Cabang Utama']);
-        $department = Department::firstOrCreate(['name' => 'Produksi'], ['branch_id' => $branch->id]);
 
         $file = fopen($csvPath, 'r');
         fgetcsv($file); // Skip empty line 1
@@ -119,7 +118,7 @@ class MachineSpreadsheetSeeder extends Seeder
                 [
                     'name' => $namaMesin,
                     'qr_value' => $qrValue,
-                    'department_id' => $department->id,
+                    'department_id' => null,
                     'location_id' => $locationId,
                     'branch_id' => $branch->id,
                     'active' => ! in_array(strtolower($status), ['rusak', 'nonaktif'], true),

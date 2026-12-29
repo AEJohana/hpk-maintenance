@@ -47,7 +47,7 @@
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col" role="columnheader">Nama & Username</th>
-                    <th scope="col" role="columnheader">Jabatan & Bagian</th>
+                    <th scope="col" role="columnheader">Jabatan & Area/Lokasi</th>
                     <th scope="col" role="columnheader">Tipe Akun</th>
                     <th scope="col" role="columnheader">Status</th>
                     <th scope="col" role="columnheader">Aksi</th>
@@ -60,12 +60,23 @@
                             <strong>{{ $r->name }}</strong>
                             <div class="muted">{{ $r->username }}@if($r->email) · {{ $r->email }}@endif</div>
                         </td>
-                        <td data-label="Jabatan & Bagian" role="cell">
+                        <td data-label="Jabatan & Area/Lokasi" role="cell">
                             <div>{{ $r->position ?? '-' }}</div>
-                            <small class="muted">
-                                {{ $r->department?->name ?? 'Semua Bagian (Admin)' }}
-                                @if($r->location) · Line: <strong>{{ $r->location->name }}</strong> @endif
-                            </small>
+                            @php($locNames = $r->assignedLocationNames())
+                            <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;">
+                                @if($r->is_admin && empty($locNames))
+                                    <small class="muted">Semua Area (Admin)</small>
+                                @elseif(empty($locNames))
+                                    <small class="muted">Belum terikat area</small>
+                                @else
+                                    @foreach(array_slice($locNames, 0, 3) as $ln)
+                                        <span class="badge normal">{{ $ln }}</span>
+                                    @endforeach
+                                    @if(count($locNames) > 3)
+                                        <span class="badge draft">+{{ count($locNames) - 3 }} lainnya</span>
+                                    @endif
+                                @endif
+                            </div>
                         </td>
                         <td data-label="Tipe Akun" role="cell">
                             @if($r->is_admin)

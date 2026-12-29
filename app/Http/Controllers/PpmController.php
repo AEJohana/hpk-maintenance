@@ -37,7 +37,7 @@ class PpmController extends Controller
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(array_keys(RepairRequest::statusLabels()))],
             'urgency' => ['nullable', Rule::in(array_keys(RepairRequest::urgencyLabels()))],
-            'department_id' => ['nullable', 'integer', 'exists:'.(new Department)->getTable().',id'],
+            'location_id' => ['nullable', 'integer', 'exists:'.(new Location)->getTable().',id'],
             'q' => 'nullable|string|max:120',
         ]);
 
@@ -75,7 +75,7 @@ class PpmController extends Controller
             'urgent_open' => (int) ($statRow->urgent_open ?? 0),
         ];
 
-        $query = (clone $baseQuery)->with(['department', 'location', 'machine', 'requester']);
+        $query = (clone $baseQuery)->with(['location', 'machine', 'requester']);
 
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -83,8 +83,8 @@ class PpmController extends Controller
         if (! empty($filters['urgency'])) {
             $query->where('urgency', $filters['urgency']);
         }
-        if (! empty($filters['department_id'])) {
-            $query->where('department_id', (int) $filters['department_id']);
+        if (! empty($filters['location_id'])) {
+            $query->where('location_id', (int) $filters['location_id']);
         }
         if (! empty($filters['q'])) {
             $term = trim($filters['q']);
@@ -99,14 +99,20 @@ class PpmController extends Controller
         }
 
         $repairRequests = $query->orderByDesc('id')->paginate(20)->withQueryString();
-        $departments = Access::scope(Department::query())->where('active', true)->orderBy('name')->get();
         $canViewMaintenanceSection = RepairRequest::canViewMaintenanceSection($user);
+        $userLocIds = $user->assignedLocationIds();
+        $locations = Access::scope(Location::query())
+            ->where('active', true)
+            ->when(! $canViewMaintenanceSection && $userLocIds !== [], fn ($lq) => $lq->whereIn('id', $userLocIds))
+            ->orderBy('area')
+            ->orderBy('name')
+            ->get();
 
         return view('ppm.index', compact(
             'repairRequests',
             'stats',
             'filters',
-            'departments',
+            'locations',
             'canViewMaintenanceSection'
         ));
     }
@@ -116,25 +122,25 @@ class PpmController extends Controller
         Access::require('ppm.create');
 
         $user = auth()->user();
-        $departments = Access::scope(Department::query())->select(['id', 'name'])->where('active', true)->orderBy('name')->get();
-        $locations = Access::scope(Location::query())->select(['id', 'name', 'area'])->where('active', true)->orderBy('name')->get();
+        $user->loadMissing('locations');
+        $locations = Access::scope(Location::query())->select(['id', 'name', 'area'])->where('active', true)->orderBy('area')->orderBy('name')->get();
         $machines = Access::scope(Machine::query())
-            ->select(['id', 'code', 'name', 'department_id', 'location_id'])
-            ->with(['department:id,name', 'location:id,name'])
+            ->select(['id', 'code', 'name', 'location_id'])
+            ->with(['location:id,name,area'])
             ->where('active', true)
             ->orderBy('code')
             ->get();
 
         $prefillMachine = null;
         if ($request->filled('machine_id')) {
-            $candidate = Machine::with(['department', 'location'])->find($request->integer('machine_id'));
+            $candidate = Machine::with(['location'])->find($request->integer('machine_id'));
             if ($candidate && $candidate->active) {
                 Access::object($candidate);
                 $prefillMachine = $candidate;
             }
         }
 
-        return view('ppm.create', compact('departments', 'locations', 'machines', 'prefillMachine', 'user'));
+        return view('ppm.create', compact('locations', 'machines', 'prefillMachine', 'user'));
     }
 
     public function store(Request $request, SignatureStorage $signatures)
@@ -145,9 +151,8 @@ class PpmController extends Controller
             'machine_id' => ['nullable', 'integer', 'exists:'.(new Machine)->getTable().',id'],
             'machine_name' => 'required|string|max:150',
             'machine_code' => 'required|string|max:100',
-            'department_id' => ['nullable', 'integer', 'exists:'.(new Department)->getTable().',id'],
-            'section_name' => 'required|string|max:150',
             'location_id' => ['nullable', 'integer', 'exists:'.(new Location)->getTable().',id'],
+            'section_name' => 'nullable|string|max:150',
             'sub_section_name' => 'nullable|string|max:150',
             'broken_date' => 'required|date_format:Y-m-d',
             'broken_time' => 'required|date_format:H:i',
@@ -156,37 +161,44 @@ class PpmController extends Controller
             'signature' => 'required|string',
         ]);
 
-        $machine = ! empty($data['machine_id']) ? Machine::findOrFail($data['machine_id']) : null;
-        $department = ! empty($data['department_id']) ? Department::findOrFail($data['department_id']) : null;
-        $location = ! empty($data['location_id']) ? Location::findOrFail($data['location_id']) : null;
+        $machine = ! empty($data['machine_id']) ? Machine::with('location')->findOrFail($data['machine_id']) : null;
+        $location = ! empty($data['location_id']) ? Location::findOrFail($data['location_id']) : ($machine?->location);
 
         if ($machine) {
             Access::object($machine);
-        }
-        if ($department) {
-            Access::object($department);
         }
         if ($location) {
             Access::object($location);
         }
 
+        $sectionName = trim((string) ($data['section_name'] ?? ''));
+        if ($sectionName === '') {
+            $sectionName = $location?->area ?: ($location?->name ?: '');
+        }
+        if ($sectionName === '') {
+            throw ValidationException::withMessages(['section_name' => 'Area / Seksi wajib diisi atau pilih lokasi.']);
+        }
+        $subSectionName = trim((string) ($data['sub_section_name'] ?? ''));
+        if ($subSectionName === '' && $location) {
+            $subSectionName = $location->name;
+        }
+
         $user = auth()->user();
         $branchId = $machine?->branch_id
-            ?? $department?->branch_id
             ?? $location?->branch_id
             ?? $user->branch_id
             ?? Branch::query()->value('id');
 
         $brokenAt = Carbon::createFromFormat('Y-m-d H:i', $data['broken_date'].' '.$data['broken_time']);
 
-        $ppm = DB::transaction(function () use ($data, $branchId, $brokenAt, $user, $signatures) {
+        $ppm = DB::transaction(function () use ($data, $branchId, $brokenAt, $user, $signatures, $location, $sectionName, $subSectionName) {
             $ppm = RepairRequest::create([
                 'branch_id' => $branchId,
                 'status' => RepairRequest::STATUS_WAITING_FUNCTION_HEAD,
-                'department_id' => $data['department_id'] ?? null,
-                'section_name' => trim($data['section_name']),
-                'location_id' => $data['location_id'] ?? null,
-                'sub_section_name' => isset($data['sub_section_name']) && trim($data['sub_section_name']) !== '' ? trim($data['sub_section_name']) : null,
+                'department_id' => null,
+                'section_name' => $sectionName,
+                'location_id' => $location?->id ?? ($data['location_id'] ?? null),
+                'sub_section_name' => $subSectionName !== '' ? $subSectionName : null,
                 'machine_id' => $data['machine_id'] ?? null,
                 'machine_name' => trim($data['machine_name']),
                 'machine_code' => trim($data['machine_code']),
@@ -284,7 +296,7 @@ class PpmController extends Controller
         DB::transaction(function () use ($repairRequest, $data, $user, $signatures) {
             $ppm = RepairRequest::whereKey($repairRequest->id)->lockForUpdate()->firstOrFail();
             abort_unless($ppm->status === RepairRequest::STATUS_WAITING_FUNCTION_HEAD, 409, 'Status PPM sudah berubah.');
-            abort_unless($ppm->canUserKnow($user), 403, 'Anda tidak berwenang menandatangani PPM dari bagian ini.');
+            abort_unless($ppm->canUserKnow($user), 403, 'Anda tidak berwenang menandatangani PPM dari area/lokasi ini.');
 
             if ($data['decision'] === 'approved') {
                 $path = $signatures->store($ppm, 'known', $data['signature'], 'signature');
@@ -620,7 +632,7 @@ class PpmController extends Controller
 
         $code = trim($data['code']);
         $machine = Access::scope(Machine::query())
-            ->with(['department', 'location'])
+            ->with(['location'])
             ->where('active', true)
             ->where('qr_value', $code)
             ->first();
@@ -629,7 +641,7 @@ class PpmController extends Controller
             $segments = array_map('trim', explode(' / ', $code));
             if (isset($segments[1]) && $segments[1] !== '') {
                 $machine = Access::scope(Machine::query())
-                    ->with(['department', 'location'])
+                    ->with(['location'])
                     ->where('active', true)
                     ->where('code', $segments[1])
                     ->first();
@@ -638,7 +650,7 @@ class PpmController extends Controller
 
         if (! $machine) {
             $machine = Access::scope(Machine::query())
-                ->with(['department', 'location'])
+                ->with(['location'])
                 ->where('active', true)
                 ->where('code', $code)
                 ->first();
@@ -652,9 +664,8 @@ class PpmController extends Controller
             'id' => $machine->id,
             'name' => $machine->name,
             'code' => $machine->code,
-            'department_id' => $machine->department_id,
-            'department_name' => $machine->department?->name ?? '',
             'location_id' => $machine->location_id,
+            'location_area' => $machine->location?->area ?? '',
             'location_name' => $machine->location?->name ?? '',
         ]);
     }

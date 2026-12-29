@@ -40,6 +40,16 @@ class Inspection extends Model
         return $this->belongsTo(Machine::class);
     }
 
+    public function location()
+    {
+        return $this->belongsTo(Location::class, 'location_id');
+    }
+
+    public function ownerLocation()
+    {
+        return $this->belongsTo(Location::class, 'owner_location_id');
+    }
+
     public function department()
     {
         return $this->belongsTo(Department::class);

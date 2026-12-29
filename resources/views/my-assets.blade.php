@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'Aset Mesin Saya · Line '.($user->location?->name ?? 'Tanggung Jawab'))
+@section('title', 'Aset Mesin Saya · '.($user->assignedLocationSummary(2) ?: 'Semua Area'))
 @section('content')
 
 <div class="heading">
@@ -7,8 +7,7 @@
         <h1>Aset Mesin Tanggung Jawab Saya</h1>
         <p class="muted">
             PIC: <strong>{{ $user->name }}</strong> ({{ $user->position ?? 'Kepala Regu' }}) ·
-            Bagian: <strong>{{ $user->department?->name ?? 'Semua Bagian' }}</strong> ·
-            Line Utama: <strong>{{ $user->location?->name ?? 'Belum Ditentukan (Semua Line)' }}</strong>
+            Area / Lokasi: <strong>{{ $user->assignedLocationSummary(4) ?: 'Semua Area / Lokasi' }}</strong>
         </p>
     </div>
     @if(auth()->user()->can('inspections.scan'))
@@ -84,7 +83,7 @@
             <div class="search-input-wrap">
                 <input id="filter-q" type="search" name="q" value="{{ $q }}" placeholder="Ketik kode mesin, nama, merk...">
                 <button type="submit" class="secondary">Cari</button>
-                @if($q !== '' || $statusFilter !== 'all' || ($selectedLocation && $selectedLocation != $user->location_id))
+                @if($q !== '' || $statusFilter !== 'all' || $selectedLocation)
                     <a href="{{ route('my-assets') }}" class="button secondary" title="Reset filter">Reset</a>
                 @endif
             </div>
@@ -130,8 +129,7 @@
 
                         <td data-label="Line / Lokasi" role="cell">
                             <strong>{{ $m->location?->name ?? '-' }}</strong>
-                            <small class="muted" style="display:block;">{{ $m->location?->area }}</small>
-                            <small class="muted">PJ: {{ $m->department->name }}</small>
+                            <small class="muted" style="display:block;">{{ $m->location?->area ?? '-' }}</small>
                         </td>
 
                         <td data-label="Kondisi & Status" role="cell">
@@ -231,7 +229,7 @@
                             @include('partials.icon', ['name' => 'machines'])
                             <h2>Tidak Ada Aset Mesin</h2>
                             <p>Tidak ditemukan mesin yang terdaftar di line penugasan Anda.</p>
-                            @if($q !== '' || $statusFilter !== 'all' || ($selectedLocation && $selectedLocation != $user->location_id))
+                            @if($q !== '' || $statusFilter !== 'all' || $selectedLocation)
                                 <a href="{{ route('my-assets') }}" class="button secondary small-btn" style="margin-top: 10px;">
                                     Tampilkan Semua Aset Tanggung Jawab Saya
                                 </a>

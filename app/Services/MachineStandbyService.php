@@ -56,15 +56,7 @@ class MachineStandbyService
             return false;
         }
 
-        if ($user->location_id) {
-            return (int) $machine->location_id === (int) $user->location_id;
-        }
-
-        if ($user->department_id) {
-            return (int) $machine->department_id === (int) $user->department_id;
-        }
-
-        return false;
+        return $user->hasLocation((int) $machine->location_id);
     }
 
     public function markStandby(Machine $machine, User $actor, string $reason, ?Carbon $startDate = null): MachineStandby

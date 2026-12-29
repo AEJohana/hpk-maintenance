@@ -59,13 +59,13 @@
             @endforeach
         </select>
     </div>
-    @if($canViewMaintenanceSection)
+    @if($locations->isNotEmpty())
         <div class="filter-group">
-            <label for="filter-dept">Seksi / Bagian</label>
-            <select id="filter-dept" name="department_id">
-                <option value="">Semua Seksi</option>
-                @foreach($departments as $dept)
-                    <option value="{{ $dept->id }}" @selected((string) ($filters['department_id'] ?? '') === (string) $dept->id)>{{ $dept->name }}</option>
+            <label for="filter-loc">Area / Lokasi</label>
+            <select id="filter-loc" name="location_id">
+                <option value="">Semua Lokasi</option>
+                @foreach($locations as $loc)
+                    <option value="{{ $loc->id }}" @selected((string) ($filters['location_id'] ?? '') === (string) $loc->id)>{{ $loc->area }} / {{ $loc->name }}</option>
                 @endforeach
             </select>
         </div>

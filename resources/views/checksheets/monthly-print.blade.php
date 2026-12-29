@@ -190,7 +190,7 @@
             <td style="width: 3%;"></td>
             <td class="lbl" style="width: 8%;">Seksi</td>
             <td class="colon">:</td>
-            <td class="val" style="width: 17%;">{{ $machine->department?->name ?? '' }}</td>
+            <td class="val" style="width: 17%;">{{ $machine->location?->area ?? '' }}</td>
             <td style="width: 3%;"></td>
             <td class="lbl" style="width: 10%;">Sub Seksi</td>
             <td class="colon">:</td>

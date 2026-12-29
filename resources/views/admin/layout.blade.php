@@ -1,4 +1,4 @@
-@php($tabs = $tabs ?? ['departments' => 'Bagian', 'locations' => 'Lokasi', 'machines' => 'Mesin', 'checklists' => 'Checklist', 'schedules' => 'Jadwal', 'users' => 'Akun'])
+@php($tabs = $tabs ?? ['locations' => 'Lokasi', 'machines' => 'Mesin', 'checklists' => 'Checklist', 'schedules' => 'Jadwal', 'users' => 'Akun'])
 @extends('layout')
 @section('title', 'Administrasi · '.($tabs[$tab] ?? 'Master'))
 @section('content')

@@ -41,21 +41,23 @@ class DailyCheckTest extends TestCase
         parent::setUp();
         $this->travelTo(now()->setDate(2026, 11, 13)->setTime(10, 0));
         $branch = Branch::first()->id;
-        $da = Department::create(['name' => 'Produksi A', 'branch_id' => $branch]);
-        $db = Department::create(['name' => 'Produksi B', 'branch_id' => $branch]);
-        $this->a = $this->account('a', 'department', $da->id);
-        $this->b = $this->account('b', 'department', $db->id);
+        $la = Location::create(['name' => 'Line 1', 'area' => 'Gedung A', 'branch_id' => $branch]);
+        $lb = Location::create(['name' => 'Line 2', 'area' => 'Gedung B', 'branch_id' => $branch]);
+        $this->a = $this->account('a', 'department', $la->id);
+        $this->b = $this->account('b', 'department', $lb->id);
         $this->reviewer = $this->account('reviewer', 'maintenance');
         $this->admin = $this->account('admin', 'admin');
-        $l = Location::create(['name' => 'Line 1', 'area' => 'Gedung A', 'branch_id' => $branch]);
-        $this->machine = Machine::create(['branch_id' => $branch, 'code' => 'MC-001', 'name' => 'Mesin potong', 'qr_value' => 'existing://machine/001', 'department_id' => $da->id, 'location_id' => $l->id]);
+        $this->machine = Machine::create(['branch_id' => $branch, 'code' => 'MC-001', 'name' => 'Mesin potong', 'qr_value' => 'existing://machine/001', 'department_id' => null, 'location_id' => $la->id]);
         $this->checklist = Checklist::create(['branch_id' => $branch, 'name' => 'Pemeriksaan harian', 'items' => [['label' => 'Kebersihan', 'type' => 'condition', 'unit' => ''], ['label' => 'Suhu', 'type' => 'number', 'unit' => 'C']]]);
         MaintenanceSchedule::create(['machine_id' => $this->machine->id, 'checklist_id' => $this->checklist->id, 'period' => 'daily', 'starts_on' => '2026-01-01', 'weekdays' => [1, 2, 3, 4, 5, 6, 7]]);
     }
 
-    private function account($name, $role, $department = null): User
+    private function account($name, $role, $locationId = null): User
     {
-        $user = User::create(['name' => $name, 'username' => $name, 'email' => "$name@example.test", 'password' => Hash::make('password1234'), 'is_admin' => $role === 'admin', 'role' => $role, 'active' => true, 'role_id' => AccessRole::where('type', $role)->first()->id, 'branch_id' => $role === 'admin' ? null : Branch::first()->id, 'department_id' => $department]);
+        $user = User::create(['name' => $name, 'username' => $name, 'email' => "$name@example.test", 'password' => Hash::make('password1234'), 'is_admin' => $role === 'admin', 'role' => $role, 'active' => true, 'role_id' => AccessRole::where('type', $role)->first()->id, 'branch_id' => $role === 'admin' ? null : Branch::first()->id, 'location_id' => $locationId]);
+        if ($locationId) {
+            $user->syncLocations([$locationId]);
+        }
         $modules = match ($role) {
             'department' => ['monitoring', 'daily'], 'maintenance' => ['monitoring', 'verification', 'transfers'], default => []
         };
@@ -153,13 +155,13 @@ class DailyCheckTest extends TestCase
         $this->post(route('inspections.save', $i), $this->answers())->assertRedirect();
         $this->post(route('inspections.transfer', $i))->assertRedirect();
         $this->assertDatabaseCount(TransferRequest::class, 1);
-        $this->assertSame($this->a->department_id, $this->machine->fresh()->department_id);
+        $this->assertSame($this->a->location_id, $this->machine->fresh()->location_id);
         $t = TransferRequest::firstOrFail();
         $this->actingAs($this->reviewer)->post(route('reviews.transfer', $t), ['decision' => 'approved', 'reason' => 'Sudah di area B'])->assertRedirect();
-        $this->assertSame($this->b->department_id, $this->machine->fresh()->department_id);
-        $this->assertSame($this->a->department_id, $i->fresh()->owner_department_id);
+        $this->assertSame($this->b->location_id, $this->machine->fresh()->location_id);
+        $this->assertSame($this->a->location_id, $i->fresh()->owner_location_id);
         $this->assertSame('pending', $i->fresh()->status);
-        $this->assertSame($this->a->department_id, $t->fresh()->from_department_id);
+        $this->assertSame($this->a->location_id, $t->fresh()->from_location_id);
     }
 
     public function test_rejected_transfer_keeps_result_and_owner(): void
@@ -168,8 +170,8 @@ class DailyCheckTest extends TestCase
         $this->post(route('inspections.save', $i), $this->answers());
         $t = TransferRequest::firstOrFail();
         $this->actingAs($this->reviewer)->post(route('reviews.transfer', $t), ['decision' => 'rejected', 'reason' => 'Mesin pinjaman'])->assertRedirect();
-        $this->assertSame($this->a->department_id, $this->machine->fresh()->department_id);
-        $this->assertSame($this->b->department_id, $i->fresh()->department_id);
+        $this->assertSame($this->a->location_id, $this->machine->fresh()->location_id);
+        $this->assertSame($this->b->location_id, $i->fresh()->location_id);
     }
 
     public function test_other_department_cannot_edit_or_see_private_inspection(): void
@@ -177,7 +179,7 @@ class DailyCheckTest extends TestCase
         $i = $this->open();
         $this->actingAs($this->b)->post(route('inspections.save', $i), $this->answers())->assertForbidden();
         $this->get(route('inspections.show', $i))->assertForbidden();
-        $this->actingAs($this->a)->get('/monitoring?department='.$this->b->department_id)->assertOk()->assertSee('Mesin potong');
+        $this->actingAs($this->a)->get('/monitoring?location='.$this->b->location_id)->assertOk()->assertSee('Mesin potong');
     }
 
     public function test_attachments_are_private_and_validated(): void
@@ -245,15 +247,17 @@ class DailyCheckTest extends TestCase
         }
         $this->actingAs($this->reviewer)->get('/reviews')->assertOk();
         $this->actingAs($this->admin);
-        foreach (['departments', 'locations', 'machines', 'checklists', 'schedules', 'users'] as $tab) {
+        $this->get('/admin?tab=departments')->assertNotFound();
+        $this->post('/admin/departments', ['name' => 'Utilities'])->assertNotFound();
+        foreach (['locations', 'machines', 'checklists', 'schedules', 'users'] as $tab) {
             $this->get('/admin?tab='.$tab)->assertOk();
             $id = match ($tab) {
-                'departments' => $this->a->department_id,'locations' => $this->machine->location_id,'machines' => $this->machine->id,'checklists' => $this->checklist->id,'schedules' => MaintenanceSchedule::first()->id,'users' => $this->a->id
+                'locations' => $this->machine->location_id,'machines' => $this->machine->id,'checklists' => $this->checklist->id,'schedules' => MaintenanceSchedule::first()->id,'users' => $this->a->id
             };
             $this->get('/admin?tab='.$tab.'&edit='.$id)->assertOk();
         }
-        $this->post('/admin/departments', ['name' => 'Utilities'])->assertRedirect();
-        $this->assertDatabaseHas(Department::class, ['name' => 'Utilities']);
-        $this->post('/admin/users', ['name' => 'Utility', 'username' => 'utility', 'email' => 'utility@example.test', 'password' => 'password1234', 'modules' => ['daily'], 'is_admin' => 0, 'active' => 1])->assertSessionHasErrors('department_id');
+        $this->post('/admin/locations', ['name' => 'Line Utilities', 'area' => 'Gedung Utility'])->assertRedirect();
+        $this->assertDatabaseHas(Location::class, ['name' => 'Line Utilities']);
+        $this->post('/admin/users', ['name' => 'Utility', 'username' => 'utility', 'email' => 'utility@example.test', 'password' => 'password1234', 'modules' => ['daily'], 'is_admin' => 0, 'active' => 1])->assertSessionHasErrors('location_ids');
     }
 }

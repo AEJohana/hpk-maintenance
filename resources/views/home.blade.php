@@ -24,8 +24,8 @@
     @if($myTotal > 0 || ($myStandby ?? 0) > 0)
         <div class="home-hero-metrics">
             <div class="home-metric">
-                <small>Line Tanggung Jawab Saya</small>
-                <strong>{{ $user->location?->name ?? $user->department?->name ?? 'Aset Mesin Saya' }}</strong>
+                <small>Area / Lokasi Tanggung Jawab</small>
+                <strong>{{ $user->assignedLocationSummary(2) ?: 'Semua Area' }}</strong>
             </div>
             <div class="home-metric">
                 <small>Mesin Beroperasi</small>
@@ -76,7 +76,7 @@
                 <span class="module-icon">@include('partials.icon', ['name' => 'users'])</span>
                 <h2>Akun &amp; Akses Modul</h2>
             </div>
-            <p>Kelola akun pribadi, jabatan, bagian, dan modul yang boleh digunakan.</p>
+            <p>Kelola akun pribadi, jabatan, area/lokasi penugasan, dan modul yang boleh digunakan.</p>
             <span class="module-action">Kelola akun</span>
         </a>
     @endif

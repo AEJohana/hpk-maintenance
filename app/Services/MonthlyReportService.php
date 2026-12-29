@@ -26,13 +26,13 @@ class MonthlyReportService
 
     public function build(Machine $machine, int $year, int $month): array
     {
-        $machine->loadMissing(['department', 'location', 'schedules.checklist']);
+        $machine->loadMissing(['location', 'schedules.checklist']);
 
         $start = Carbon::create($year, $month, 1)->startOfDay();
         $end = $start->copy()->endOfMonth()->endOfDay();
         $daysInMonth = $start->daysInMonth;
 
-        $inspections = Inspection::with(['creator', 'submitter', 'verifier', 'department'])
+        $inspections = Inspection::with(['creator', 'submitter', 'verifier', 'location', 'ownerLocation'])
             ->where('machine_id', $machine->id)
             ->where('period', 'daily')
             ->whereBetween('inspection_date', [$start->toDateString(), $end->toDateString()])

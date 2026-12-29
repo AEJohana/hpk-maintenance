@@ -173,24 +173,19 @@ class ChecksheetController extends Controller
         Access::object($checklist);
 
         $machineName = trim((string) $request->query('machine_name', ''));
-        $departmentId = $request->query('department_id');
         $locationId = $request->query('location_id');
         $q = trim((string) $request->query('q', ''));
 
         $machinesQuery = Access::scope(Machine::query())
-            ->select(['id', 'code', 'name', 'form_name', 'department_id', 'location_id'])
+            ->select(['id', 'code', 'name', 'form_name', 'location_id'])
             ->with([
-                'department:id,name',
-                'location:id,name',
+                'location:id,name,area',
                 'schedules' => fn ($sq) => $sq->select(['id', 'machine_id', 'checklist_id', 'period'])->where('period', 'daily')->with('checklist:id,name'),
             ])
             ->where('active', true);
 
         if ($machineName !== '') {
             $machinesQuery->where('name', $machineName);
-        }
-        if ($departmentId) {
-            $machinesQuery->where('department_id', $departmentId);
         }
         if ($locationId) {
             $machinesQuery->where('location_id', $locationId);
@@ -209,8 +204,7 @@ class ChecksheetController extends Controller
         $assignedSet = array_fill_keys($assignedIds, true);
 
         $machineNames = Access::scope(Machine::query())->where('active', true)->select('name')->distinct()->orderBy('name')->pluck('name');
-        $departments = Access::scope(Department::query())->select(['id', 'name'])->where('active', true)->orderBy('name')->get();
-        $locations = Access::scope(Location::query())->select(['id', 'name'])->where('active', true)->orderBy('name')->get();
+        $locations = Access::scope(Location::query())->select(['id', 'name', 'area'])->where('active', true)->orderBy('area')->orderBy('name')->get();
 
         return view('checksheets.assign', compact(
             'checklist',
@@ -218,10 +212,8 @@ class ChecksheetController extends Controller
             'assignedIds',
             'assignedSet',
             'machineNames',
-            'departments',
             'locations',
             'machineName',
-            'departmentId',
             'locationId',
             'q'
         ));
@@ -285,7 +277,6 @@ class ChecksheetController extends Controller
             $month = (int) today()->month;
         }
         $q = trim((string) $request->query('q', ''));
-        $departmentId = $request->query('department_id');
         $locationId = $request->query('location_id');
         $statusFilter = $request->query('status', 'all');
 
@@ -294,7 +285,6 @@ class ChecksheetController extends Controller
 
         $machinesQuery = Access::scope(Machine::query())
             ->with([
-                'department',
                 'location',
                 'schedules' => fn ($sq) => $sq->where('period', 'daily')->with('checklist'),
                 'standbys' => fn ($stq) => $stq->notCancelled()
@@ -317,9 +307,6 @@ class ChecksheetController extends Controller
             $machinesQuery->whereDoesntHave('standbys', fn ($stq) => $stq->ongoing()->whereDate('started_on', '<=', $start->toDateString()));
         }
 
-        if ($departmentId) {
-            $machinesQuery->where('department_id', $departmentId);
-        }
         if ($locationId) {
             $machinesQuery->where('location_id', $locationId);
         }
@@ -330,19 +317,16 @@ class ChecksheetController extends Controller
         }
 
         $machines = $machinesQuery->orderBy('name')->orderBy('code')->paginate(25)->withQueryString();
-        $departments = Access::scope(Department::query())->where('active', true)->orderBy('name')->get();
-        $locations = Access::scope(Location::query())->where('active', true)->orderBy('name')->get();
+        $locations = Access::scope(Location::query())->where('active', true)->orderBy('area')->orderBy('name')->get();
         $months = MonthlyReportService::MONTHS_ID;
 
         return view('checksheets.monthly-index', compact(
             'machines',
-            'departments',
             'locations',
             'months',
             'year',
             'month',
             'q',
-            'departmentId',
             'locationId',
             'statusFilter'
         ));

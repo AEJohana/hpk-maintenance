@@ -27,20 +27,11 @@
             <input id="mr-year" type="number" name="year" value="{{ $year }}" min="2020" max="2099" style="width: 100px; min-height: 40px;">
         </div>
         <div class="filter-group">
-            <label for="mr-dept">Bagian</label>
-            <select id="mr-dept" name="department_id">
-                <option value="">Semua Bagian</option>
-                @foreach($departments as $d)
-                    <option value="{{ $d->id }}" @selected((string) $departmentId === (string) $d->id)>{{ $d->name }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div class="filter-group">
-            <label for="mr-loc">Lokasi / Line</label>
+            <label for="mr-loc">Area / Lokasi</label>
             <select id="mr-loc" name="location_id">
                 <option value="">Semua Lokasi</option>
                 @foreach($locations as $l)
-                    <option value="{{ $l->id }}" @selected((string) $locationId === (string) $l->id)>{{ $l->name }}</option>
+                    <option value="{{ $l->id }}" @selected((string) $locationId === (string) $l->id)>{{ $l->area }} / {{ $l->name }}</option>
                 @endforeach
             </select>
         </div>
@@ -67,7 +58,7 @@
             <thead>
                 <tr>
                     <th>Kode &amp; Nama Mesin</th>
-                    <th>Seksi / Sub Seksi</th>
+                    <th>Area / Lokasi</th>
                     <th>Template Checksheet</th>
                     <th>Isian {{ $months[$month] }} {{ $year }}</th>
                     <th>Aksi</th>
@@ -82,8 +73,8 @@
                         <td data-label="Mesin">
                             <strong>{{ $m->code }}</strong> · {{ $m->name }}
                         </td>
-                        <td data-label="Seksi / Sub Seksi">
-                            {{ $m->department?->name ?? '-' }} · {{ $m->location?->name ?? '-' }}
+                        <td data-label="Area / Lokasi">
+                            {{ $m->location?->area ?? '-' }} · {{ $m->location?->name ?? '-' }}
                         </td>
                         <td data-label="Template">
                             @if($templateName)

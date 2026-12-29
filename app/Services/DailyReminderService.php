@@ -30,7 +30,7 @@ class DailyReminderService
         $uncheckedCount = 0;
         $pendingCount = 0;
         $sampleMachines = [];
-        $scopeLabel = $user->location?->name ?? $user->department?->name ?? '';
+        $scopeLabel = $user->assignedLocationSummary(2);
 
         if ($isEligible) {
             $machines = $this->scopedMachines($user, $today);
@@ -122,13 +122,19 @@ class DailyReminderService
             return false;
         }
 
-        return (bool) ($user->location_id || $user->department_id);
+        return $user->hasAssignedLocations();
     }
 
     private function scopedMachines(User $user, Carbon $today)
     {
+        $locIds = $user->assignedLocationIds();
+        if ($locIds === []) {
+            return collect();
+        }
+
         $query = Machine::query()
             ->where('active', true)
+            ->whereIn('location_id', $locIds)
             ->with([
                 'schedules' => fn ($sq) => $sq->where('period', 'daily')->where('active', true),
                 'inspections' => fn ($iq) => $iq->whereDate('inspection_date', $today)->where('period', 'daily'),
@@ -138,12 +144,6 @@ class DailyReminderService
 
         if ($user->branch_id) {
             $query->where('branch_id', $user->branch_id);
-        }
-
-        if ($user->location_id) {
-            $query->where('location_id', $user->location_id);
-        } elseif ($user->department_id) {
-            $query->where('department_id', $user->department_id);
         }
 
         return $query->get();

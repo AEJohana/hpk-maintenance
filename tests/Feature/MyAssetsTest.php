@@ -213,7 +213,7 @@ class MyAssetsTest extends TestCase
         $response = $this->actingAs($this->pic)->get(route('home'));
 
         $response->assertOk();
-        $response->assertSee('Line Tanggung Jawab Saya');
+        $response->assertSee('Area / Lokasi Tanggung Jawab');
         $response->assertSee('Line 1 Accesoris DT');
         $response->assertSee('Buka Aset Line Saya');
     }

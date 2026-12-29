@@ -114,14 +114,19 @@ class DailyCheckController extends Controller
     public function show(Inspection $inspection)
     {
         $this->authorizeView($inspection);
+        $inspection->loadMissing(['machine.location', 'location', 'ownerLocation', 'creator', 'submitter', 'verifier']);
         $logs = ActivityLog::with('user')->where('subject_type', 'inspections')->where('subject_id', $inspection->id)->orderBy('id')->get();
 
-        $pendingTransfer = TransferRequest::with(['toDepartment', 'toLocation', 'requester'])
+        $pendingTransfer = TransferRequest::with(['fromLocation', 'toLocation', 'requester'])
             ->where('machine_id', $inspection->machine_id)
             ->where('status', 'pending')
             ->first();
 
-        return view('inspections.show', compact('inspection', 'logs', 'pendingTransfer'));
+        $userLocations = auth()->user()->locations()
+            ->where('mstrs_locations.active', true)
+            ->get(['mstrs_locations.id', 'mstrs_locations.name', 'mstrs_locations.area']);
+
+        return view('inspections.show', compact('inspection', 'logs', 'pendingTransfer', 'userLocations'));
     }
 
     private function authorizeView(Inspection $inspection): void
@@ -129,7 +134,12 @@ class DailyCheckController extends Controller
         Access::require('inspections.view');
         Access::object($inspection);
         $u = auth()->user();
-        abort_unless($u->is_admin || $u->hasModule('verification') || $u->hasModule('daily_checksheets') || ($u->hasModule('monitoring') && ! $u->hasModule('daily')) || in_array($u->department_id, [$inspection->department_id, $inspection->owner_department_id, $inspection->machine->department_id], true)
+        $machineLocId = (int) ($inspection->machine?->location_id ?? 0);
+        $canByLocation = $u->hasLocation($inspection->location_id)
+            || $u->hasLocation($inspection->owner_location_id)
+            || ($machineLocId > 0 && $u->hasLocation($machineLocId));
+
+        abort_unless($u->is_admin || $u->hasModule('verification') || $u->hasModule('daily_checksheets') || ($u->hasModule('monitoring') && ! $u->hasModule('daily')) || (int) $inspection->user_id === (int) $u->id || $canByLocation
             || session('scanned_inspections.'.$inspection->id) === $u->id, 403);
     }
 
@@ -139,15 +149,34 @@ class DailyCheckController extends Controller
         Access::require($request->action === 'submit' ? 'inspections.submit' : 'inspections.draft');
         Access::object($inspection);
         $user = auth()->user();
-        $needsTransfer = ($user->department_id && (int) $inspection->machine->department_id !== (int) $user->department_id)
-            || ($user->location_id && (int) $inspection->machine->location_id !== (int) $user->location_id);
+        $needsTransfer = $user->hasAssignedLocations() && ! $user->hasLocation((int) $inspection->machine->location_id);
         if ($request->action === 'submit' && $needsTransfer) {
             Access::require('transfers.request');
         }
-        DB::transaction(function () use ($request, $inspection, $service, $photoService) {
+        $targetLocationId = null;
+        if ($request->action === 'submit' && $needsTransfer) {
+            $assignedIds = $user->assignedLocationIds();
+            if ($request->filled('transfer_to_location_id')) {
+                $targetLocationId = (int) $request->input('transfer_to_location_id');
+                if (! $user->is_admin && ! in_array($targetLocationId, $assignedIds, true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'transfer_to_location_id' => 'Lokasi tujuan perpindahan harus termasuk area/lokasi yang Anda pegang.',
+                    ]);
+                }
+            } elseif (count($assignedIds) === 1) {
+                $targetLocationId = $assignedIds[0];
+            } else {
+                $targetLocationId = $user->primaryLocationId();
+            }
+        }
+        DB::transaction(function () use ($request, $inspection, $service, $photoService, $targetLocationId) {
             $machine = Machine::whereKey($inspection->machine_id)->lockForUpdate()->firstOrFail();
             $inspection = Inspection::whereKey($inspection->id)->lockForUpdate()->firstOrFail();
-            abort_unless($inspection->department_id === auth()->user()->department_id, 403, 'Draft dimiliki bagian lain.');
+            $actor = auth()->user();
+            $ownsDraft = $actor->is_admin
+                || (int) $inspection->user_id === (int) $actor->id
+                || ($inspection->location_id && $actor->hasLocation((int) $inspection->location_id));
+            abort_unless($ownsDraft, 403, 'Draft dimiliki area/lokasi lain.');
             abort_unless(in_array($inspection->status, ['draft', 'revision']), 409, 'Hasil sudah dikirim.');
             abort_unless($machine->active, 422, 'Mesin tidak aktif.');
             abort_unless($inspection->status === 'revision' || $inspection->inspection_date->isToday(), 422, 'Draft hanya dapat dikirim pada tanggal pemeriksaan.');
@@ -237,26 +266,38 @@ class DailyCheckController extends Controller
                 'completion_photo_path' => $completionPhotoPath,
             ]);
             if ($submit) {
-                $service->requestTransfer($machine);
+                $service->requestTransfer($machine, $targetLocationId);
             }
         });
 
         return back()->with('success', 'Hasil pemeriksaan disimpan.');
     }
 
-    public function transfer(Inspection $inspection, DailyCheckService $service)
+    public function transfer(Request $request, Inspection $inspection, DailyCheckService $service)
     {
         Access::require('transfers.request');
         Access::object($inspection);
-        $transfer = DB::transaction(function () use ($inspection, $service) {
+
+        $user = auth()->user();
+        $targetLocationId = null;
+        if ($request->filled('to_location_id')) {
+            $targetLocationId = (int) $request->input('to_location_id');
+            if (! $user->is_admin && ! $user->hasLocation($targetLocationId)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'to_location_id' => 'Lokasi tujuan perpindahan harus termasuk area/lokasi yang Anda pegang.',
+                ]);
+            }
+        }
+
+        $transfer = DB::transaction(function () use ($inspection, $service, $targetLocationId) {
             $machine = Machine::whereKey($inspection->machine_id)->lockForUpdate()->firstOrFail();
             abort_unless($machine->active, 422);
 
-            return $service->requestTransfer($machine);
+            return $service->requestTransfer($machine, $targetLocationId);
         });
 
         if (! $transfer) {
-            return back()->with('success', 'Mesin ini sudah tercatat pada bagian dan line Anda.');
+            return back()->with('success', 'Mesin ini sudah tercatat pada area/lokasi Anda.');
         }
 
         if (! $transfer->wasRecentlyCreated) {

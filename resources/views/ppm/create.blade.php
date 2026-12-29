@@ -29,13 +29,12 @@
                             value="{{ $m->id }}"
                             data-name="{{ $m->name }}"
                             data-code="{{ $m->code }}"
-                            data-dept-id="{{ $m->department_id }}"
-                            data-dept-name="{{ $m->department?->name ?? '' }}"
                             data-loc-id="{{ $m->location_id }}"
+                            data-loc-area="{{ $m->location?->area ?? '' }}"
                             data-loc-name="{{ $m->location?->name ?? '' }}"
                             @selected((string) old('machine_id', $prefillMachine?->id) === (string) $m->id)
                         >
-                            {{ $m->code }} · {{ $m->name }} ({{ $m->department?->name ?? '-' }} / {{ $m->location?->name ?? '-' }})
+                            {{ $m->code }} · {{ $m->name }} ({{ $m->location?->area ?? '-' }} / {{ $m->location?->name ?? '-' }})
                         </option>
                     @endforeach
                 </select>
@@ -73,34 +72,31 @@
         </div>
 
         @php
-            $defaultDeptId = old('department_id', $prefillMachine?->department_id ?? $user->department_id);
-            $defaultDeptName = old('section_name', $prefillMachine?->department?->name ?? $user->department?->name ?? '');
-            $defaultLocId = old('location_id', $prefillMachine?->location_id ?? $user->location_id);
-            $defaultLocName = old('sub_section_name', $prefillMachine?->location?->name ?? $user->location?->name ?? '');
+            $firstUserLoc = $user->locations->first() ?? $user->location;
+            $defaultLocId = old('location_id', $prefillMachine?->location_id ?? $firstUserLoc?->id);
+            $defaultSectionName = old('section_name', $prefillMachine?->location?->area ?? $firstUserLoc?->area ?? '');
+            $defaultSubSectionName = old('sub_section_name', $prefillMachine?->location?->name ?? $firstUserLoc?->name ?? '');
         @endphp
+
+        <div style="margin-bottom: 16px;">
+            <label for="ppm-loc-select">Area / Lokasi Penempatan (Master)</label>
+            <select id="ppm-loc-select" name="location_id">
+                <option value="">Tidak terikat Master Lokasi (isi manual di bawah)</option>
+                @foreach($locations as $loc)
+                    <option value="{{ $loc->id }}" data-area="{{ $loc->area }}" data-name="{{ $loc->name }}" @selected((string) $defaultLocId === (string) $loc->id)>{{ $loc->area }} / {{ $loc->name }}</option>
+                @endforeach
+            </select>
+            <small class="muted">Memilih lokasi akan mengisi Seksi &amp; Sub. Seksi otomatis (tetap dapat diedit manual untuk dokumen cetak ISO PPM).</small>
+        </div>
 
         <div class="grid" style="margin-bottom: 16px;">
             <div>
-                <label for="ppm-dept-select">Referensi Seksi / Bagian (Master)</label>
-                <select id="ppm-dept-select" name="department_id">
-                    <option value="">Tidak terikat Master Bagian</option>
-                    @foreach($departments as $dept)
-                        <option value="{{ $dept->id }}" data-name="{{ $dept->name }}" @selected((string) $defaultDeptId === (string) $dept->id)>{{ $dept->name }}</option>
-                    @endforeach
-                </select>
-                <label for="ppm-section-name" style="margin-top: 10px;">Nama Seksi <span class="required">*</span></label>
-                <input id="ppm-section-name" name="section_name" value="{{ $defaultDeptName }}" required maxlength="150" placeholder="Contoh: Produksi">
+                <label for="ppm-section-name">Nama Seksi / Area <span class="required">*</span></label>
+                <input id="ppm-section-name" name="section_name" value="{{ $defaultSectionName }}" required maxlength="150" placeholder="Contoh: Gedung A / Produksi">
             </div>
             <div>
-                <label for="ppm-loc-select">Referensi Sub. Seksi / Line (Master)</label>
-                <select id="ppm-loc-select" name="location_id">
-                    <option value="">Tidak terikat Master Lokasi/Line</option>
-                    @foreach($locations as $loc)
-                        <option value="{{ $loc->id }}" data-name="{{ $loc->name }}" @selected((string) $defaultLocId === (string) $loc->id)>{{ $loc->area }} / {{ $loc->name }}</option>
-                    @endforeach
-                </select>
-                <label for="ppm-sub-section-name" style="margin-top: 10px;">Nama Sub. Seksi</label>
-                <input id="ppm-sub-section-name" name="sub_section_name" value="{{ $defaultLocName }}" maxlength="150" placeholder="Contoh: Line 1 Body 4">
+                <label for="ppm-sub-section-name">Nama Sub. Seksi / Line</label>
+                <input id="ppm-sub-section-name" name="sub_section_name" value="{{ $defaultSubSectionName }}" maxlength="150" placeholder="Contoh: Line 1 Body 4">
             </div>
         </div>
     </fieldset>

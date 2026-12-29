@@ -202,6 +202,13 @@ Karena folder `vendor/` di-ignore oleh Git dan server tidak memiliki akses inter
    php artisan package:discover --ansi
    ```
 
+### C.1 Khusus Modul Preventive Maintenance (PhpSpreadsheet & LibreOffice PDF Offline)
+- Modul Preventive Maintenance menggunakan **`phpoffice/phpspreadsheet`** (kompatibel PHP 8.1.2). Pastikan membungkus ulang `vendor-php81-prod.tar.gz` dan memastikan ekstensi `php8.1-zip`, `php8.1-gd`, `php8.1-xml`, serta `php8.1-mbstring` aktif di server Ubuntu.
+- **Konversi Excel (`.xlsx`) → PDF Otomatis (Opsional / Mode Hybrid):**
+  - Jika LibreOffice belum terpasang di server Ubuntu, modul PM tetap berjalan 100% normal menggunakan output **Excel (`.xlsx`)** final & Batch ZIP.
+  - Untuk mengaktifkan konversi otomatis ke **PDF Final**, unduh paket `.deb` `libreoffice-calc-nogui` beserta dependensinya (`fonts-dejavu-core`, `fonts-liberation`) di mesin Ubuntu yang memiliki internet (`apt-get download ...` atau `apt-offline`), pindahkan ke server via `scp`, lalu pasang dengan `sudo dpkg -i *.deb`.
+  - Setelah terpasang di `/usr/bin/soffice`, sistem akan mendeteksi otomatis (atau set `PM_SOFFICE_PATH=/usr/bin/soffice` di `.env` server lalu jalankan `php artisan config:clear`).
+
 ### D. Rollback Cepat Jika Ada Bug Setelah Deploy
 Di laptop Windows:
 ```powershell

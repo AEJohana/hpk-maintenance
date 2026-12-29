@@ -3,8 +3,8 @@
 @section('content')
 <div class="heading">
     <div>
-        <h1>Verifikasi pemeriksaan & perpindahan</h1>
-        <p class="muted">Periksa hasil daily check dan perpindahan penanggung jawab atau line fisik secara terpisah.</p>
+        <h1>Verifikasi pemeriksaan &amp; perpindahan</h1>
+        <p class="muted">Periksa hasil daily check dan perpindahan area/lokasi fisik mesin secara terpisah.</p>
     </div>
 </div>
 
@@ -26,7 +26,7 @@
                 <tr role="row">
                     <td data-label="Tanggal" role="cell"><div>{{ $i->inspection_date->format('d/m/Y') }}</div></td>
                     <td data-label="Mesin" role="cell"><div>{{ $i->machine->code }} · {{ $i->machine->name }}</div></td>
-                    <td data-label="Pengisi" role="cell"><div>{{ $i->submitter?->name ?? $i->creator?->name }}<br><small>{{ $i->department->name }}</small></div></td>
+                    <td data-label="Pengisi" role="cell"><div>{{ $i->submitter?->name ?? $i->creator?->name }}<br><small>{{ $i->ownerLocation?->name ?? $i->location?->name ?? $i->machine?->location?->name ?? '-' }}</small></div></td>
                     <td data-label="Temuan" role="cell"><div>@if($i->hasNg())<span class="badge ng">Ada NG</span>@else<span class="muted">Normal</span>@endif</div></td>
                     <td data-label="Aksi" role="cell"><div><a href="{{ route('inspections.show',$i) }}">Periksa hasil</a></div></td>
                 </tr>
@@ -45,8 +45,7 @@
         <h3>{{ $t->machine->code }} · {{ $t->machine->name }}</h3>
         <p>Diajukan oleh <strong>{{ $t->requester?->name }}</strong> ({{ $t->requester?->position ?? 'PIC' }})</p>
         <p>
-            Bagian: <strong>{{ $t->fromDepartment->name }}</strong> ke <strong>{{ $t->toDepartment->name }}</strong><br>
-            Line / Lokasi: <strong>{{ $t->fromLocation?->name ?? '-' }}</strong> ke <strong>{{ $t->toLocation?->name ?? 'Tetap' }}</strong>
+            Area / Lokasi: <strong>{{ $t->fromLocation?->name ?? '-' }}</strong> ke <strong>{{ $t->toLocation?->name ?? 'Tetap' }}</strong>
             <small class="muted">· Diajukan pada {{ $t->created_at->format('d/m/Y H:i') }}</small>
         </p>
         @can('transfers.decide')
@@ -86,8 +85,7 @@
         <h3><a href="{{ route('machines.show', $sb->machine) }}">{{ $sb->machine->code }} · {{ $sb->machine->name }}</a></h3>
         <p>
             Ditandai Standby oleh <strong>{{ $sb->setter?->name ?? '-' }}</strong> ·
-            Bagian: <strong>{{ $sb->machine->department?->name ?? '-' }}</strong> ·
-            Line: <strong>{{ $sb->machine->location?->name ?? '-' }}</strong>
+            Area / Lokasi: <strong>{{ $sb->machine->location?->area ?? '-' }} / {{ $sb->machine->location?->name ?? '-' }}</strong>
         </p>
         <p>
             Mulai: <strong>{{ $sb->started_on->format('d/m/Y') }}</strong> ·

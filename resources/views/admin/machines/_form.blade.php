@@ -12,29 +12,17 @@
         </div>
     </div>
 
-    <div class="grid">
-        <div>
-            <label for="machine-dept">Bagian Penanggung Jawab <span class="required">*</span></label>
-            <select id="machine-dept" name="department_id" required>
-                <option value="">Pilih bagian</option>
-                @foreach($departments as $d)
-                    <option value="{{ $d->id }}" @selected(old('department_id', $record?->department_id) == $d->id)>{{ $d->name }}</option>
-                @endforeach
-            </select>
-            @if($record)
-                <small class="muted">Perubahan bagian dilakukan via modul permintaan perpindahan mesin.</small>
-            @endif
+        <div class="grid">
+            <div style="grid-column: 1 / -1;">
+                <label for="machine-loc">Lokasi Penempatan Fisik <span class="required">*</span></label>
+                <select id="machine-loc" name="location_id" required>
+                    <option value="">Pilih lokasi</option>
+                    @foreach($locations as $l)
+                        <option value="{{ $l->id }}" @selected(old('location_id', $record?->location_id) == $l->id)>{{ $l->area }} / {{ $l->name }}</option>
+                    @endforeach
+                </select>
+            </div>
         </div>
-        <div>
-            <label for="machine-loc">Lokasi Penempatan Fisik <span class="required">*</span></label>
-            <select id="machine-loc" name="location_id" required>
-                <option value="">Pilih lokasi</option>
-                @foreach($locations as $l)
-                    <option value="{{ $l->id }}" @selected(old('location_id', $record?->location_id) == $l->id)>{{ $l->area }} / {{ $l->name }}</option>
-                @endforeach
-            </select>
-        </div>
-    </div>
 
     <div class="grid">
         <div>

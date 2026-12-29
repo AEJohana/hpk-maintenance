@@ -97,9 +97,11 @@ class MachineMasterTest extends TestCase
             'email' => 'operator@test.example',
             'password' => Hash::make('password1234'),
             'department_id' => $dept->id,
+            'location_id' => $loc->id,
             'branch_id' => $branch->id,
             'active' => true,
         ]);
+        $user->syncLocations([$loc->id]);
         DB::table((new \App\Models\UserModule)->getTable())->insert(['user_id' => $user->id, 'module' => 'daily']);
 
         // 1. Exact QR Lookup with 3 segments: "GMAW / GMAW-003 / PRD Maintenance - GMAW"

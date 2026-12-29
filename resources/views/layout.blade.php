@@ -33,8 +33,8 @@
         @php
             $authUser = auth()->user();
             $canReview = $authUser->can('inspections.verify') || $authUser->can('inspections.revise') || $authUser->can('transfers.decide');
-            $canAdmin = collect(['departments', 'locations', 'machines', 'schedules', 'users'])->contains(fn ($m) => $authUser->can($m.'.view'));
-            $hasMaintenanceGroup = $canReview || $authUser->can('ppm.view') || $authUser->can('checklists.view');
+            $canAdmin = collect(['locations', 'machines', 'schedules', 'users'])->contains(fn ($m) => $authUser->can($m.'.view'));
+            $hasMaintenanceGroup = $canReview || $authUser->can('ppm.view') || $authUser->can('pm.view') || $authUser->can('checklists.view');
             $hasAdminGroup = $canAdmin || $authUser->is_admin || $authUser->can('audit.view');
         @endphp
 
@@ -76,7 +76,12 @@
                 <span class="avatar" aria-hidden="true">{{ mb_substr($authUser->name, 0, 1) }}</span>
                 <div class="account-info">
                     <strong>{{ $authUser->name }}</strong>
-                    <small>{{ $authUser->is_admin ? 'Administrator' : ($authUser->position ?: 'Pengguna') }}{{ $authUser->department ? ' · '.$authUser->department->name : '' }}{{ $authUser->location ? ' · '.$authUser->location->name : '' }}</small>
+                    @php
+                        $sidebarLocSummary = $authUser->relationLoaded('locations')
+                            ? $authUser->assignedLocationSummary(2)
+                            : ($authUser->location?->name ?? '');
+                    @endphp
+                    <small>{{ $authUser->is_admin ? 'Administrator' : ($authUser->position ?: 'Pengguna') }}{{ $sidebarLocSummary !== '' ? ' · '.$sidebarLocSummary : '' }}</small>
                 </div>
             </div>
 
@@ -85,7 +90,7 @@
                 <a href="{{ route('home') }}" title="Modul Saya" @if(request()->routeIs('home')) aria-current="page" @endif>
                     @include('partials.icon', ['name' => 'home'])<span class="nav-label">Modul Saya</span>
                 </a>
-                @if($authUser->department_id || $authUser->location_id || $authUser->is_admin)
+                @if($authUser->location_id || $authUser->is_admin || $authUser->hasModule('daily'))
                     <a href="{{ route('my-assets') }}" title="Aset Line Saya" @if(request()->routeIs('my-assets')) aria-current="page" @endif>
                         @include('partials.icon', ['name' => 'machines'])<span class="nav-label">Aset Line Saya</span>
                     </a>
@@ -130,6 +135,32 @@
                         <span class="badge nav-badge-amber js-ppm-nav-badge" aria-label="{{ $navPendingPpm }} PPM menunggu tindakan" @if(!$navPendingPpm) hidden @endif>{{ $navPendingPpm }}</span>
                     </a>
                 @endcan
+                @can('pm.view')
+                    <a href="{{ route('pm.index') }}" title="Preventive Maintenance (PM)" @if(request()->routeIs('pm.index', 'pm.scan', 'pm.show')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'pm'])<span class="nav-label">Preventive Maintenance</span>
+                        @php
+                            $navPendingPm = 0;
+                            if (request()->routeIs('pm.index') && isset($stats) && is_array($stats) && array_key_exists('waiting_examination', $stats)) {
+                                if ($authUser->can('pm.examine')) {
+                                    $navPendingPm += (int) ($stats['waiting_examination'] ?? 0);
+                                }
+                                if ($authUser->can('pm.approve')) {
+                                    $navPendingPm += (int) ($stats['waiting_approval'] ?? 0);
+                                }
+                            } elseif (request()->routeIs('home', 'pm.*')) {
+                                $navPendingPm = \App\Models\PmReport::pendingActionCountFor($authUser);
+                            }
+                        @endphp
+                        @if($navPendingPm)
+                            <span class="badge nav-badge-amber" aria-label="{{ $navPendingPm }} laporan PM menunggu tindakan">{{ $navPendingPm }}</span>
+                        @endif
+                    </a>
+                @endcan
+                @if($authUser->can('pm.forms.manage') || $authUser->can('pm.templates.manage'))
+                    <a href="{{ $authUser->can('pm.forms.manage') ? route('pm.forms.index') : route('pm.templates.index') }}" title="Form &amp; Template PM" @if(request()->routeIs('pm.forms.*', 'pm.templates.*')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'pm_templates'])<span class="nav-label">Form &amp; Template PM</span>
+                    </a>
+                @endif
                 @can('checklists.view')
                     <a href="{{ route('checksheets.index') }}" title="Custom Checksheet" @if(request()->routeIs('checksheets.*', 'machines.monthly-report*')) aria-current="page" @endif>
                         @include('partials.icon', ['name' => 'daily_checksheets'])<span class="nav-label">Custom Checksheet</span>
@@ -211,7 +242,7 @@
                 <a class="mobile-bottom-item" href="{{ route('checksheets.index') }}" @if(request()->routeIs('checksheets.*')) aria-current="page" @endif>
                     @include('partials.icon', ['name' => 'daily_checksheets'])<span>Checksheet</span>
                 </a>
-            @elseif($authUser->department_id || $authUser->location_id || $authUser->is_admin)
+            @elseif($authUser->location_id || $authUser->is_admin || $authUser->hasModule('daily'))
                 <a class="mobile-bottom-item" href="{{ route('my-assets') }}" @if(request()->routeIs('my-assets')) aria-current="page" @endif>
                     @include('partials.icon', ['name' => 'machines'])<span>Aset Saya</span>
                 </a>
@@ -225,7 +256,7 @@
     <div class="content-wrapper">
         <main id="main-content" tabindex="-1">
             @auth
-                @if(auth()->user()->can('inspections.scan') && (auth()->user()->location_id || auth()->user()->department_id))
+                @if(auth()->user()->can('inspections.scan') && auth()->user()->hasAssignedLocations())
                     <section
                         id="js-daily-reminder-banner"
                         class="daily-reminder-banner"

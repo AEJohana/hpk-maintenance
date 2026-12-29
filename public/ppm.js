@@ -196,23 +196,19 @@
 
             if (machineNameInput && opt.dataset.name) machineNameInput.value = opt.dataset.name;
             if (machineCodeInput && opt.dataset.code) machineCodeInput.value = opt.dataset.code;
-            if (deptSelect && opt.dataset.deptId) deptSelect.value = opt.dataset.deptId;
-            if (sectionNameInput && opt.dataset.deptName) sectionNameInput.value = opt.dataset.deptName;
             if (locSelect && opt.dataset.locId) locSelect.value = opt.dataset.locId;
+            if (sectionNameInput && opt.dataset.locArea) sectionNameInput.value = opt.dataset.locArea;
             if (subSectionNameInput && opt.dataset.locName) subSectionNameInput.value = opt.dataset.locName;
         });
     }
 
-    deptSelect?.addEventListener('change', () => {
-        const opt = deptSelect.options[deptSelect.selectedIndex];
-        if (opt?.value && opt.dataset.name && sectionNameInput) {
-            sectionNameInput.value = opt.dataset.name;
-        }
-    });
-
     locSelect?.addEventListener('change', () => {
         const opt = locSelect.options[locSelect.selectedIndex];
-        if (opt?.value && opt.dataset.name && subSectionNameInput) {
+        if (!opt?.value) return;
+        if (opt.dataset.area && sectionNameInput) {
+            sectionNameInput.value = opt.dataset.area;
+        }
+        if (opt.dataset.name && subSectionNameInput) {
             subSectionNameInput.value = opt.dataset.name;
         }
     });
@@ -267,9 +263,8 @@
             if (machineSelect) machineSelect.value = String(payload.id);
             if (machineNameInput) machineNameInput.value = payload.name || '';
             if (machineCodeInput) machineCodeInput.value = payload.code || '';
-            if (deptSelect && payload.department_id) deptSelect.value = String(payload.department_id);
-            if (sectionNameInput && payload.department_name) sectionNameInput.value = payload.department_name;
             if (locSelect && payload.location_id) locSelect.value = String(payload.location_id);
+            if (sectionNameInput && payload.location_area) sectionNameInput.value = payload.location_area;
             if (subSectionNameInput && payload.location_name) subSectionNameInput.value = payload.location_name;
 
             if (qrStatus) qrStatus.textContent = `Berhasil memilih mesin: ${payload.code} · ${payload.name}`;

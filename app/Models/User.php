@@ -6,6 +6,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -16,6 +17,9 @@ class User extends Authenticatable
 
     /** @var array<string, true>|null */
     private ?array $cachedModuleKeys = null;
+
+    /** @var array<int, int>|null */
+    private ?array $cachedLocationIds = null;
 
     /**
      * The attributes that are mass assignable.
@@ -76,19 +80,138 @@ class User extends Authenticatable
         return $this->belongsTo(Location::class);
     }
 
+    public function locations()
+    {
+        return $this->belongsToMany(Location::class, 'mstrs_user_locations', 'user_id', 'location_id')
+            ->withPivot('is_primary')
+            ->withTimestamps()
+            ->orderByDesc('mstrs_user_locations.is_primary')
+            ->orderBy('mstrs_locations.name');
+    }
+
+    /**
+     * Daftar ID area/lokasi yang dipegang user (di-memoize agar bebas N+1 query).
+     *
+     * @return array<int, int>
+     */
+    public function assignedLocationIds(): array
+    {
+        if ($this->cachedLocationIds === null) {
+            if ($this->relationLoaded('locations')) {
+                $ids = $this->locations->pluck('id')->map(fn ($id) => (int) $id)->all();
+            } else {
+                $ids = DB::table('mstrs_user_locations')
+                    ->where('user_id', $this->id)
+                    ->orderByDesc('is_primary')
+                    ->orderBy('id')
+                    ->pluck('location_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+            }
+
+            if ($ids === [] && $this->location_id) {
+                $ids = [(int) $this->location_id];
+            }
+
+            $this->cachedLocationIds = array_values(array_unique(array_filter($ids, fn ($id) => $id > 0)));
+        }
+
+        return $this->cachedLocationIds;
+    }
+
+    public function hasAssignedLocations(): bool
+    {
+        return $this->assignedLocationIds() !== [];
+    }
+
+    public function hasLocation(?int $locationId): bool
+    {
+        if (! $locationId) {
+            return false;
+        }
+
+        return in_array((int) $locationId, $this->assignedLocationIds(), true);
+    }
+
+    public function primaryLocationId(): ?int
+    {
+        $ids = $this->assignedLocationIds();
+
+        return $ids[0] ?? ($this->location_id ? (int) $this->location_id : null);
+    }
+
+    /**
+     * Sinkronisasi multi-lokasi user pada pivot `mstrs_user_locations` dan cache kolom `location_id`.
+     *
+     * @param  array<int, int|string>  $locationIds
+     */
+    public function syncLocations(array $locationIds, ?int $primaryId = null): void
+    {
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $locationIds), fn ($id) => $id > 0)));
+        $primary = ($primaryId && in_array($primaryId, $cleanIds, true)) ? $primaryId : ($cleanIds[0] ?? null);
+
+        $syncPayload = [];
+        foreach ($cleanIds as $locId) {
+            $syncPayload[$locId] = ['is_primary' => $primary !== null && $locId === $primary];
+        }
+
+        $this->locations()->sync($syncPayload);
+
+        if ((int) ($this->location_id ?? 0) !== (int) ($primary ?? 0)) {
+            $this->forceFill(['location_id' => $primary])->save();
+        }
+
+        $this->unsetRelation('locations');
+        $this->cachedLocationIds = $cleanIds;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function assignedLocationNames(): array
+    {
+        if ($this->relationLoaded('locations')) {
+            $names = $this->locations->pluck('name')->filter()->values()->all();
+            if ($names !== []) {
+                return $names;
+            }
+        }
+
+        $ids = $this->assignedLocationIds();
+        if ($ids === []) {
+            return [];
+        }
+
+        if (count($ids) === 1 && $this->relationLoaded('location') && $this->location && (int) $this->location->id === $ids[0]) {
+            return [$this->location->name];
+        }
+
+        return Location::whereIn('id', $ids)->orderBy('name')->pluck('name')->all();
+    }
+
+    public function assignedLocationSummary(int $maxNames = 2): string
+    {
+        $names = $this->assignedLocationNames();
+        if ($names === []) {
+            return '';
+        }
+
+        if (count($names) <= $maxNames) {
+            return implode(', ', $names);
+        }
+
+        $shown = array_slice($names, 0, $maxNames);
+        $rest = count($names) - count($shown);
+
+        return implode(', ', $shown)." (+{$rest} lainnya)";
+    }
+
     public function myMachinesQuery()
     {
-        return Machine::query()->where(function ($q) {
-            if ($this->location_id && $this->department_id) {
-                $q->where('location_id', $this->location_id)
-                    ->orWhere('department_id', $this->department_id);
-            } elseif ($this->location_id) {
-                $q->where('location_id', $this->location_id);
-            } elseif ($this->department_id) {
-                $q->where('department_id', $this->department_id);
-            } else {
-                $q->whereRaw('1 = 1');
-            }
+        $locIds = $this->assignedLocationIds();
+
+        return Machine::query()->when(! $this->is_admin && $locIds !== [], function ($q) use ($locIds) {
+            $q->whereIn('location_id', $locIds);
         });
     }
 
@@ -113,9 +236,15 @@ class User extends Authenticatable
         $this->cachedModuleKeys = null;
     }
 
+    public function clearLocationCache(): void
+    {
+        $this->cachedLocationIds = null;
+    }
+
     public function refresh()
     {
         $this->cachedModuleKeys = null;
+        $this->cachedLocationIds = null;
 
         return parent::refresh();
     }

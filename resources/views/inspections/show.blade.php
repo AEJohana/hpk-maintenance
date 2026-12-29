@@ -4,10 +4,12 @@
 @php
     $u = auth()->user();
     $machine = $inspection->machine;
-    $deptDiffers = $u->department_id && (int) $u->department_id !== (int) $machine->department_id;
-    $lineDiffers = $u->location_id && (int) $u->location_id !== (int) $machine->location_id;
-    $needsTransfer = $deptDiffers || $lineDiffers;
-    $editable = $u->can('inspections.scan') && $u->department_id === $inspection->department_id && in_array($inspection->status, ['draft', 'revision']);
+    $userLocations = $userLocations ?? $u->locations()->where('mstrs_locations.active', true)->get(['mstrs_locations.id', 'mstrs_locations.name', 'mstrs_locations.area']);
+    $needsTransfer = $u->hasAssignedLocations() && ! $u->hasLocation((int) $machine->location_id);
+    $ownsDraft = $u->is_admin
+        || (int) $inspection->user_id === (int) $u->id
+        || ($inspection->location_id && $u->hasLocation((int) $inspection->location_id));
+    $editable = $u->can('inspections.scan') && $ownsDraft && in_array($inspection->status, ['draft', 'revision']);
     $structuredItems = \App\Services\ChecklistSchema::structured($inspection->snapshot['items'] ?? []);
     $totalCheckable = \App\Services\ChecklistSchema::countCheckable($inspection->snapshot['items'] ?? []);
     $filledCount = 0;
@@ -31,8 +33,10 @@
         <h1>{{ $machine->code }} · {{ $machine->name }}</h1>
         <p class="muted">
             Pengisi: <strong>{{ $inspection->submitter?->name ?? $inspection->creator?->name }}</strong>
-            · Bagian: {{ $inspection->department->name }}
-            · Penanggung jawab: {{ $inspection->ownerDepartment->name }}
+            · Lokasi Mesin: <strong>{{ $inspection->ownerLocation?->name ?? $machine->location?->name ?? '-' }}</strong>
+            @if($inspection->location && (int) $inspection->location_id !== (int) $inspection->owner_location_id)
+                · Lokasi Pengisi: {{ $inspection->location->name }}
+            @endif
         </p>
     </div>
     @include('status', ['status' => $inspection->status])
@@ -42,9 +46,9 @@
     <div class="alert error">
         @include('partials.icon', ['name' => 'alert'])
         <div>
-            Mesin ini tercatat di <strong>{{ $machine->department?->name }} · {{ $machine->location?->name ?? 'Line belum diatur' }}</strong>.
-            Anda terdaftar di <strong>{{ $u->department?->name }} · {{ $u->location?->name ?? 'Line belum diatur' }}</strong>.
-            Anda tetap dapat mengisi checklist. Saat hasil dikirim, permintaan perpindahan ke bagian/line Anda akan dibuat untuk diverifikasi.
+            Mesin ini tercatat di lokasi <strong>{{ $machine->location?->area }} / {{ $machine->location?->name ?? 'Belum diatur' }}</strong>.
+            Area penugasan Anda: <strong>{{ $u->assignedLocationSummary(4) ?: 'Belum diatur' }}</strong>.
+            Anda tetap dapat mengisi checklist. Saat hasil dikirim, permintaan perpindahan ke area/lokasi Anda akan dibuat untuk diverifikasi.
         </div>
     </div>
 @endif
@@ -54,8 +58,8 @@
         @include('partials.icon', ['name' => 'transfers'])
         <div>
             <strong>Dalam proses verifikasi perpindahan.</strong>
-            Permintaan perpindahan ke <strong>{{ $pendingTransfer->toDepartment->name }}@if($pendingTransfer->toLocation) ({{ $pendingTransfer->toLocation->name }})@endif</strong> sedang menunggu verifikasi Maintenance.
-            Penanggung jawab dan line fisik mesin baru berubah setelah disetujui.
+            Permintaan perpindahan dari <strong>{{ $pendingTransfer->fromLocation?->name ?? '-' }}</strong> ke <strong>{{ $pendingTransfer->toLocation?->name ?? '-' }}</strong> sedang menunggu verifikasi Maintenance.
+            Penempatan lokasi mesin baru berubah setelah disetujui.
         </div>
     </div>
 @endif
@@ -384,6 +388,21 @@
                 </div>
             </div>
 
+            @if($needsTransfer && !$pendingTransfer && $userLocations->count() > 1)
+                <div style="margin-top: 14px; padding: 12px 14px; border: 1px solid var(--amber); background: var(--amber-soft); border-radius: 10px;">
+                    <label for="transfer-target-loc" style="font-weight: 700; margin-bottom: 6px; display: block;">
+                        Pilih Lokasi Tujuan Perpindahan Mesin (saat hasil dikirim)
+                    </label>
+                    <select id="transfer-target-loc" name="transfer_to_location_id">
+                        @foreach($userLocations as $ul)
+                            <option value="{{ $ul->id }}" @selected((int) old('transfer_to_location_id', $u->primaryLocationId()) === (int) $ul->id)>
+                                {{ $ul->area }} / {{ $ul->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
+
             <div class="check-submit-bar">
                 <small class="muted">Pastikan seluruh poin terisi dan foto bukti telah diunggah sebelum dikirim ke Maintenance.</small>
                 <div class="actions" style="margin-top: 0;">
@@ -421,24 +440,39 @@
 @if($u->can('inspections.scan') && ($needsTransfer || $pendingTransfer))
     <div class="card">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
-            <h2 style="margin: 0;">Perpindahan penanggung jawab &amp; line</h2>
+            <h2 style="margin: 0;">Perpindahan Area / Lokasi Mesin</h2>
             @if($pendingTransfer)
                 <span class="badge pending">Dalam proses verifikasi</span>
             @endif
         </div>
         @if($pendingTransfer)
             <p class="muted" style="margin-bottom: 14px;">
-                Pengajuan perpindahan ke <strong>{{ $pendingTransfer->toDepartment->name }}@if($pendingTransfer->toLocation) · {{ $pendingTransfer->toLocation->name }}@endif</strong>
+                Pengajuan perpindahan dari <strong>{{ $pendingTransfer->fromLocation?->name ?? '-' }}</strong> ke <strong>{{ $pendingTransfer->toLocation?->name ?? '-' }}</strong>
                 @if($pendingTransfer->requester) oleh <strong>{{ $pendingTransfer->requester->name }}</strong>@endif
                 pada {{ $pendingTransfer->created_at->format('d/m/Y H:i') }} sedang menunggu keputusan Maintenance.
             </p>
             <button type="button" class="secondary" disabled aria-disabled="true">Dalam proses verifikasi</button>
         @else
-            <form method="post" action="{{ route('inspections.transfer', $inspection) }}">
+            <form method="post" action="{{ route('inspections.transfer', $inspection) }}" class="stack">
                 @csrf
-                <p>Ajukan mesin ini dipindahkan ke bagian dan line Anda ({{ $u->department?->name }} · {{ $u->location?->name ?? 'Line belum diatur' }}). Tidak mengubah hasil pemeriksaan.</p>
+                <p style="margin: 0;">Ajukan mesin ini dipindahkan ke area/lokasi tanggung jawab Anda. Tidak mengubah hasil pemeriksaan.</p>
+                @if($userLocations->count() > 1)
+                    <div>
+                        <label for="manual-transfer-loc">Pilih Lokasi Tujuan</label>
+                        <select id="manual-transfer-loc" name="to_location_id" required>
+                            @foreach($userLocations as $ul)
+                                <option value="{{ $ul->id }}" @selected((int) old('to_location_id', $u->primaryLocationId()) === (int) $ul->id)>
+                                    {{ $ul->area }} / {{ $ul->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                @elseif($userLocations->count() === 1)
+                    <input type="hidden" name="to_location_id" value="{{ $userLocations->first()->id }}">
+                    <p class="muted" style="margin: 0;">Lokasi tujuan: <strong>{{ $userLocations->first()->area }} / {{ $userLocations->first()->name }}</strong></p>
+                @endif
                 @can('transfers.request')
-                    <button type="submit">Ajukan perpindahan ke line saya</button>
+                    <div><button type="submit">Ajukan perpindahan ke lokasi saya</button></div>
                 @endcan
             </form>
         @endif

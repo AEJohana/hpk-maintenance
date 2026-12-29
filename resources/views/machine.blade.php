@@ -4,7 +4,7 @@
 <div class="heading">
     <div>
         <h1>{{ $machine->code }} · {{ $machine->name }}</h1>
-        <p>{{ $machine->location?->area }} / {{ $machine->location?->name }} · {{ $machine->department->name }} · {{ $machine->active?'Aktif':'Nonaktif' }}</p>
+        <p>{{ $machine->location?->area }} / {{ $machine->location?->name }} · {{ $machine->active?'Aktif':'Nonaktif' }}</p>
     </div>
 </div>
 
@@ -33,6 +33,9 @@
         @endif
         @can('ppm.create')
             <a href="{{ route('ppm.create', ['machine_id' => $machine->id]) }}" class="button secondary">Buat Permohonan Perbaikan (PPM)</a>
+        @endcan
+        @can('pm.scan')
+            <a href="{{ route('pm.scan') }}" class="button secondary">Scan Preventive Maintenance (PM)</a>
         @endcan
         @if($machine->image_url)
             <a href="{{ $machine->image_url }}" target="_blank" rel="noopener" class="button secondary">Lihat Gambar Mesin (Google Drive)</a>
@@ -132,8 +135,8 @@
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col" role="columnheader">Tanggal</th>
-                    <th scope="col" role="columnheader">Bagian pengisi</th>
-                    <th scope="col" role="columnheader">Penanggung jawab saat diperiksa</th>
+                    <th scope="col" role="columnheader">Pengisi</th>
+                    <th scope="col" role="columnheader">Lokasi saat diperiksa</th>
                     <th scope="col" role="columnheader">Status</th>
                 </tr>
             </thead>
@@ -141,8 +144,8 @@
                 @forelse($history as $i)
                     <tr role="row">
                         <td data-label="Tanggal" role="cell"><div><a href="{{ route('inspections.show',$i) }}">{{ $i->inspection_date->format('d/m/Y') }}</a></div></td>
-                        <td data-label="Bagian pengisi" role="cell"><div>{{ $i->department->name }}</div></td>
-                        <td data-label="Penanggung jawab saat diperiksa" role="cell"><div>{{ $i->ownerDepartment->name }}</div></td>
+                        <td data-label="Pengisi" role="cell"><div>{{ $i->submitter?->name ?? $i->creator?->name ?? '-' }}</div></td>
+                        <td data-label="Lokasi saat diperiksa" role="cell"><div>{{ $i->ownerLocation?->name ?? $i->location?->name ?? $machine->location?->name ?? '-' }}</div></td>
                         <td data-label="Status" role="cell"><div>@include('status',['status'=>$i->status])</div></td>
                     </tr>
                 @empty
@@ -157,7 +160,7 @@
 <div class="card">
     <h2>Riwayat perpindahan</h2>
     @forelse($transfers as $t)
-        <div class="item">{{ $t->fromDepartment->name }} ke {{ $t->toDepartment->name }} · @include('status',['status'=>$t->status]) <small>{{ $t->updated_at->format('d/m/Y H:i') }}</small><p>{{ $t->reason }}</p></div>
+        <div class="item">{{ $t->fromLocation?->name ?? '-' }} ke {{ $t->toLocation?->name ?? '-' }} · @include('status',['status'=>$t->status]) <small>{{ $t->updated_at->format('d/m/Y H:i') }}</small><p>{{ $t->reason }}</p></div>
     @empty
         <p>Belum ada perpindahan.</p>
     @endforelse
@@ -186,6 +189,48 @@
                     </tr>
                 @empty
                     <tr role="row"><td colspan="4" role="cell">Belum ada riwayat permohonan perbaikan.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+@endcan
+
+@can('pm.view')
+@php
+    $pmFormsLinked = $machine->pmForms()->where('mstrs_pm_forms.active', true)->orderBy('mstrs_pm_forms.name')->get();
+    $pmReportsRecent = $machine->pmReports()->with('pmForm:id,name')->latest('id')->limit(10)->get();
+@endphp
+<div class="card">
+    <h2>Preventive Maintenance (PM Berkala)</h2>
+    <p class="muted" style="margin-top: 0;">
+        Form PM Terhubung:
+        @forelse($pmFormsLinked as $pf)
+            <span class="badge normal">{{ $pf->name }}</span>
+        @empty
+            <span class="badge draft">Belum terhubung</span>
+        @endforelse
+    </p>
+    <div class="table-wrap">
+        <table class="responsive-table" role="table">
+            <thead>
+                <tr>
+                    <th>ID Laporan</th>
+                    <th>Tanggal</th>
+                    <th>Periode</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($pmReportsRecent as $pmr)
+                    <tr>
+                        <td data-label="ID Laporan"><a href="{{ route('pm.show', $pmr) }}"><strong>{{ $pmr->report_code }}</strong></a></td>
+                        <td data-label="Tanggal">{{ $pmr->inspection_date?->format('d/m/Y') }}</td>
+                        <td data-label="Periode"><span class="badge normal">{{ $pmr->periodLabel() }}</span></td>
+                        <td data-label="Status"><span class="badge {{ $pmr->isFinal() ? 'verified' : ($pmr->isRejected() ? 'rejected' : 'pending') }}">{{ $pmr->statusLabel() }}</span></td>
+                    </tr>
+                @empty
+                    <tr><td colspan="4">Belum ada riwayat Preventive Maintenance.</td></tr>
                 @endforelse
             </tbody>
         </table>

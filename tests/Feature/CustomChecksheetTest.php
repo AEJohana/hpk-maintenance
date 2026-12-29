@@ -92,9 +92,10 @@ class CustomChecksheetTest extends TestCase
         $this->get(route('checksheets.create'))->assertOk();
         $this->get(route('checksheets.reports.index'))->assertOk();
 
-        // Must NOT have access to users, departments, or machines master CRUD
+        // Must NOT have access to users, locations, or machines master CRUD; departments tab removed (404)
         $this->get('/admin?tab=users')->assertForbidden();
-        $this->get('/admin?tab=departments')->assertForbidden();
+        $this->get('/admin?tab=departments')->assertNotFound();
+        $this->get('/admin?tab=locations')->assertForbidden();
         $this->get('/admin?tab=machines')->assertForbidden();
 
         // Operator without daily_checksheets is forbidden
@@ -484,7 +485,7 @@ class CustomChecksheetTest extends TestCase
         // Before requesting transfer: submit button is active
         $this->get(route('inspections.show', $inspection))
             ->assertOk()
-            ->assertSee('Ajukan perpindahan ke line saya');
+            ->assertSee('Ajukan perpindahan ke lokasi saya');
 
         // Submit transfer request
         $this->post(route('inspections.transfer', $inspection))
@@ -495,7 +496,7 @@ class CustomChecksheetTest extends TestCase
             ->assertOk()
             ->assertSee('Dalam proses verifikasi')
             ->assertSee('disabled aria-disabled="true"', false)
-            ->assertDontSee('Ajukan perpindahan ke line saya');
+            ->assertDontSee('Ajukan perpindahan ke lokasi saya');
 
         // Repeated POST stays idempotent with only 1 pending transfer
         $this->post(route('inspections.transfer', $inspection))->assertRedirect();

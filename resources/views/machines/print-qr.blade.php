@@ -222,10 +222,6 @@
                 <td class="label">Lokasi:</td>
                 <td class="value">{{ $machine->location?->area }} / {{ $machine->location?->name }}</td>
             </tr>
-            <tr>
-                <td class="label">Bagian:</td>
-                <td class="value">{{ $machine->department->name }}</td>
-            </tr>
             @if($machine->form_name)
             <tr>
                 <td class="label">Form Checklist:</td>

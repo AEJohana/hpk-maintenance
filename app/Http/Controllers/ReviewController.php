@@ -20,10 +20,10 @@ class ReviewController extends Controller
         abort_unless(auth()->user()->can('inspections.verify') || auth()->user()->can('inspections.revise') || auth()->user()->can('transfers.decide'), 403);
 
         return view('reviews', [
-            'inspections' => Access::scope(Inspection::query())->with('machine', 'department')->where('status', 'pending')->when(! auth()->user()->can('inspections.view'), fn ($q) => $q->whereRaw('1=0'))->orderBy('submitted_at')->get(),
-            'transfers' => Access::scope(TransferRequest::query())->with('machine', 'fromDepartment', 'toDepartment', 'fromLocation', 'toLocation', 'requester')->where('status', 'pending')->when(! auth()->user()->can('transfers.decide'), fn ($q) => $q->whereRaw('1=0'))->get(),
-            'standbys' => Access::scope(MachineStandby::query())->with(['machine.department', 'machine.location', 'setter'])->where('verification_status', MachineStandby::STATUS_PENDING)->when(! auth()->user()->can('inspections.verify'), fn ($q) => $q->whereRaw('1=0'))->latest('id')->get(),
-            'locations' => Access::scope(Location::query())->where('active', true)->orderBy('name')->get(),
+            'inspections' => Access::scope(Inspection::query())->with('machine.location', 'location', 'ownerLocation', 'creator')->where('status', 'pending')->when(! auth()->user()->can('inspections.view'), fn ($q) => $q->whereRaw('1=0'))->orderBy('submitted_at')->get(),
+            'transfers' => Access::scope(TransferRequest::query())->with('machine', 'fromLocation', 'toLocation', 'requester')->where('status', 'pending')->when(! auth()->user()->can('transfers.decide'), fn ($q) => $q->whereRaw('1=0'))->get(),
+            'standbys' => Access::scope(MachineStandby::query())->with(['machine.location', 'setter'])->where('verification_status', MachineStandby::STATUS_PENDING)->when(! auth()->user()->can('inspections.verify'), fn ($q) => $q->whereRaw('1=0'))->latest('id')->get(),
+            'locations' => Access::scope(Location::query())->where('active', true)->orderBy('area')->orderBy('name')->get(),
         ]);
     }
 
@@ -56,10 +56,11 @@ class ReviewController extends Controller
             $transfer = TransferRequest::whereKey($transfer->id)->lockForUpdate()->firstOrFail();
             abort_unless($transfer->status === 'pending', 409);
             if ($data['decision'] === 'approved') {
-                abort_unless($machine->department_id === $transfer->from_department_id, 409, 'Penanggung jawab sudah berubah. Tolak permintaan lama lalu ajukan kembali.');
+                if ($transfer->from_location_id) {
+                    abort_unless((int) $machine->location_id === (int) $transfer->from_location_id, 409, 'Lokasi mesin sudah berubah. Tolak permintaan lama lalu ajukan kembali.');
+                }
                 $targetLocationId = $data['to_location_id'] ?? $transfer->to_location_id ?? $machine->location_id;
                 $machine->update([
-                    'department_id' => $transfer->to_department_id,
                     'location_id' => $targetLocationId,
                 ]);
             }

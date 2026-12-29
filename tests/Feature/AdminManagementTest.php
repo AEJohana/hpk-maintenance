@@ -215,8 +215,9 @@ class AdminManagementTest extends TestCase
             'active' => true,
         ]);
 
+        $this->actingAs($this->admin)->get(route('admin', ['tab' => 'departments']))->assertNotFound();
+
         $recordIds = [
-            'departments' => $this->dept->id,
             'locations' => $this->loc->id,
             'machines' => $machine->id,
             'checklists' => $this->checklist->id,

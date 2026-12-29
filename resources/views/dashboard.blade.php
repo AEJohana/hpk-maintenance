@@ -4,7 +4,7 @@
 <div class="heading">
     <div>
         <h1>Monitoring kondisi mesin</h1>
-        <p class="muted">Pantau jadwal pemeriksaan harian dan hasil dari masing-masing bagian.</p>
+        <p class="muted">Pantau jadwal pemeriksaan harian dan hasil dari masing-masing area/lokasi.</p>
     </div>
     @if(auth()->user()->can('inspections.scan'))
         <a class="button" href="{{ route('daily') }}">@include('partials.icon', ['name' => 'daily'])<span>Scan QR Mesin</span></a>
@@ -16,13 +16,13 @@
         <label for="mon-date">Tanggal</label>
         <input id="mon-date" type="date" name="date" value="{{ $date->toDateString() }}" max="{{ today()->toDateString() }}">
     </div>
-    @if(!auth()->user()->hasModule('daily') || auth()->user()->is_admin || auth()->user()->hasModule('verification'))
+    @if($locations->isNotEmpty())
         <div>
-            <label for="mon-dept">Bagian</label>
-            <select id="mon-dept" name="department">
-                <option value="">Semua bagian</option>
-                @foreach($departments as $d)
-                    <option value="{{ $d->id }}" @selected($department == $d->id)>{{ $d->name }}</option>
+            <label for="mon-loc">Area / Lokasi</label>
+            <select id="mon-loc" name="location">
+                <option value="">Semua lokasi</option>
+                @foreach($locations as $loc)
+                    <option value="{{ $loc->id }}" @selected($location == $loc->id)>{{ $loc->area }} / {{ $loc->name }}</option>
                 @endforeach
             </select>
         </div>
@@ -59,8 +59,7 @@
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col" role="columnheader">Mesin</th>
-                    <th scope="col" role="columnheader">Lokasi</th>
-                    <th scope="col" role="columnheader">Penanggung jawab</th>
+                    <th scope="col" role="columnheader">Area / Lokasi</th>
                     <th scope="col" role="columnheader">Status hari ini</th>
                 </tr>
             </thead>
@@ -69,12 +68,11 @@
                     @php $result = $m->inspections->first(); @endphp
                     <tr role="row">
                         <td data-label="Mesin" role="cell"><div><a href="{{ route('machines.show',$m) }}"><strong>{{ $m->code }}</strong></a><br>{{ $m->name }}</div></td>
-                        <td data-label="Lokasi" role="cell"><div>{{ $m->location->area }} / {{ $m->location->name }}</div></td>
-                        <td data-label="Penanggung jawab" role="cell"><div>{{ $m->department->name }}</div></td>
+                        <td data-label="Area / Lokasi" role="cell"><div><strong>{{ $m->location?->name ?? '-' }}</strong><br><small class="muted">{{ $m->location?->area ?? '-' }}</small></div></td>
                         <td data-label="Status hari ini" role="cell"><div>@if($result)<a href="{{ route('inspections.show',$result) }}">@include('status',['status'=>$result->status])</a>@elseif(!$m->active)<span class="badge draft">Nonaktif</span>@elseif(isset($standbyIdSet[$m->id]))<span class="badge standby">Standby (SB)</span>@elseif(isset($dueIdSet[$m->id]))<span class="badge pending">Belum diisi</span>@else<span class="muted">Tidak dijadwalkan</span>@endif</div></td>
                     </tr>
                 @empty
-                    <tr role="row"><td colspan="4" role="cell">Belum ada mesin terdaftar untuk filter ini. Admin dapat menambahkan mesin melalui Administrasi.</td></tr>
+                    <tr role="row"><td colspan="3" role="cell">Belum ada mesin terdaftar untuk filter ini. Admin dapat menambahkan mesin melalui Administrasi.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -93,7 +91,7 @@
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col" role="columnheader">Mesin</th>
-                    <th scope="col" role="columnheader">Bagian pengisi</th>
+                    <th scope="col" role="columnheader">Lokasi Pemeriksaan</th>
                     <th scope="col" role="columnheader">Status</th>
                     <th scope="col" role="columnheader">Temuan</th>
                 </tr>
@@ -102,7 +100,7 @@
                 @forelse($results as $r)
                     <tr role="row">
                         <td data-label="Mesin" role="cell"><div><a href="{{ route('inspections.show',$r) }}">{{ $r->machine->code }} · {{ $r->machine->name }}</a></div></td>
-                        <td data-label="Bagian pengisi" role="cell"><div>{{ $r->department->name }}</div></td>
+                        <td data-label="Lokasi Pemeriksaan" role="cell"><div>{{ $r->ownerLocation?->name ?? $r->location?->name ?? $r->machine?->location?->name ?? '-' }}</div></td>
                         <td data-label="Status" role="cell"><div>@include('status',['status'=>$r->status])</div></td>
                         <td data-label="Temuan" role="cell"><div>@if($r->hasNg())<span class="badge ng">Ada NG</span>@else<span class="muted">Normal</span>@endif</div></td>
                     </tr>

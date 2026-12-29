@@ -23,7 +23,6 @@ use Illuminate\Validation\Rule;
 class AdminController extends Controller
 {
     private const MODELS = [
-        'departments' => Department::class,
         'locations' => Location::class,
         'machines' => Machine::class,
         'components' => Component::class,
@@ -79,7 +78,6 @@ class AdminController extends Controller
                     'locations' => $query->where(fn ($sq) => $sq->where('name', 'like', "%{$q}%")
                         ->orWhere('area', 'like', "%{$q}%")),
                     'checklists' => $query->where('name', 'like', "%{$q}%"),
-                    'departments' => $query->where('name', 'like', "%{$q}%"),
                     'components' => $query->where(fn ($sq) => $sq->where('name', 'like', "%{$q}%")
                         ->orWhere('code', 'like', "%{$q}%")),
                     'users' => $query->where(fn ($sq) => $sq->where('name', 'like', "%{$q}%")
@@ -93,9 +91,9 @@ class AdminController extends Controller
             }
 
             match ($tab) {
-                'machines' => $query->with(['department:id,name', 'location:id,name,area']),
+                'machines' => $query->with(['location:id,name,area']),
                 'schedules' => $query->with(['machine:id,code,name', 'checklist:id,name']),
-                'users' => $query->with(['department:id,name', 'location:id,name', 'modules']),
+                'users' => $query->with(['locations:id,name,area', 'modules']),
                 'components' => $query->with(['machine:id,code,name']),
                 'checklists' => $query->withCount(['dailySchedules as machines_count' => fn ($sq) => $sq->where('active', true)]),
                 default => null,
@@ -110,7 +108,6 @@ class AdminController extends Controller
         };
 
         $tabs = [
-            'departments' => 'Bagian',
             'locations' => 'Lokasi',
             'machines' => 'Mesin',
             'checklists' => 'Checklist',
@@ -118,7 +115,6 @@ class AdminController extends Controller
             'users' => 'Akun',
         ];
 
-        $needsDepts = $mode === 'form' && in_array($tab, ['machines', 'users'], true);
         $needsLocs = $mode === 'form' && in_array($tab, ['machines', 'users'], true);
         $needsMachines = $mode === 'form' && in_array($tab, ['schedules', 'components'], true);
         $needsChecklists = $mode === 'form' && in_array($tab, ['machines', 'schedules'], true);
@@ -131,8 +127,8 @@ class AdminController extends Controller
             'records' => $records,
             'status' => $status,
             'q' => $q,
-            'departments' => $needsDepts ? Access::scope(Department::query())->select(['id', 'name', 'branch_id'])->where('active', true)->orderBy('name')->get() : collect(),
-            'locations' => $needsLocs ? Access::scope(Location::query())->select(['id', 'name', 'area', 'branch_id'])->where('active', true)->orderBy('name')->get() : collect(),
+            'departments' => collect(),
+            'locations' => $needsLocs ? Access::scope(Location::query())->select(['id', 'name', 'area', 'branch_id'])->where('active', true)->orderBy('area')->orderBy('name')->get() : collect(),
             'machines' => $needsMachines ? Access::scope(Machine::query())->select(['id', 'code', 'name', 'branch_id'])->where('active', true)->orderBy('code')->get() : collect(),
             'checklists' => $needsChecklists ? Access::scope(Checklist::query())->select(['id', 'name', 'branch_id'])->where('active', true)->orderBy('name')->get() : collect(),
             'moduleCatalog' => Modules::all(),
@@ -180,16 +176,12 @@ class AdminController extends Controller
         if (! $record->exists && auth()->user()->is_admin) {
             if ($request->filled('machine_id')) {
                 $branch = Machine::findOrFail($request->machine_id)->branch_id;
-            } elseif ($request->filled('department_id')) {
-                $branch = Department::findOrFail($request->department_id)->branch_id;
+            } elseif ($request->filled('location_id')) {
+                $branch = Location::findOrFail($request->location_id)->branch_id;
             }
         }
         $id = $record->id;
         $rules = match ($type) {
-            'departments' => [
-                'name' => ['required', 'string', 'max:100', Rule::unique(Department::class)->where('branch_id', $branch)->ignore($id)],
-                'active' => 'sometimes|boolean',
-            ],
             'locations' => [
                 'name' => 'required|string|max:100',
                 'area' => 'required|string|max:100',
@@ -199,7 +191,6 @@ class AdminController extends Controller
                 'code' => ['required', 'string', 'max:100', Rule::unique(Machine::class)->ignore($id)],
                 'name' => 'required|string|max:150',
                 'qr_value' => ['nullable', 'string', 'max:255', Rule::unique(Machine::class)->ignore($id)],
-                'department_id' => ['required', 'exists:'.(new Department)->getTable().',id'],
                 'location_id' => ['required', 'exists:'.(new Location)->getTable().',id'],
                 'active' => 'required|boolean',
                 'brand' => 'nullable|string|max:100',
@@ -252,7 +243,7 @@ class AdminController extends Controller
             ],
         };
         $data = $request->validate($rules);
-        foreach (['department_id' => Department::class, 'location_id' => Location::class, 'machine_id' => Machine::class, 'checklist_id' => Checklist::class] as $field => $model) {
+        foreach (['location_id' => Location::class, 'machine_id' => Machine::class, 'checklist_id' => Checklist::class] as $field => $model) {
             if (! empty($data[$field])) {
                 abort_unless(Access::branch($model::findOrFail($data[$field])) === $branch, 422, 'Referensi data tidak sesuai.');
             }
@@ -264,10 +255,6 @@ class AdminController extends Controller
             $data['qr_value'] = Machine::formatQrValue($data['name'], $data['code'], $data['form_name'] ?? null);
         }
         DB::transaction(function () use ($record, $data) {
-            if ($record instanceof Machine && $record->exists) {
-                $locked = Machine::whereKey($record->id)->lockForUpdate()->firstOrFail();
-                abort_if((int) $data['department_id'] !== $locked->department_id, 422, 'Gunakan verifikasi perpindahan untuk mengubah bagian penanggung jawab.');
-            }
             $before = $record->getAttributes();
             $record->fill($data)->save();
             ActivityLog::record($record, 'master_saved', ['before' => $before, 'after' => $record->getAttributes()]);
@@ -345,36 +332,63 @@ class AdminController extends Controller
             'password' => [$record->exists ? 'nullable' : 'required', 'string', 'min:10', 'max:100'],
             'is_admin' => 'required|boolean',
             'active' => 'required|boolean',
-            'department_id' => ['nullable', 'exists:'.(new Department)->getTable().',id'],
             'location_id' => ['nullable', 'exists:'.(new Location)->getTable().',id'],
+            'location_ids' => 'sometimes|array',
+            'location_ids.*' => ['required', 'integer', 'distinct', 'exists:'.(new Location)->getTable().',id'],
             'modules' => 'sometimes|array',
             'modules.*' => ['required', 'string', 'distinct', Rule::in(array_keys(Modules::all()))],
         ], [
             'username.regex' => 'Username hanya boleh berisi huruf kecil, angka, titik (.), garis bawah (_), atau tanda hubung (-).',
         ]);
+
         $modules = $data['modules'] ?? [];
         unset($data['modules']);
-        if (in_array('daily', $modules, true) && ! $data['is_admin']) {
-            $request->validate(['department_id' => ['required', 'exists:'.(new Department)->getTable().',id']]);
+
+        $locationIds = array_values(array_unique(array_filter(
+            array_map('intval', $data['location_ids'] ?? (! empty($data['location_id']) ? [$data['location_id']] : [])),
+            fn ($id) => $id > 0
+        )));
+        unset($data['location_ids']);
+
+        if (in_array('daily', $modules, true) && ! $data['is_admin'] && $locationIds === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'location_ids' => 'Akun dengan modul Pemeriksaan Harian wajib memiliki minimal 1 area/lokasi penugasan.',
+            ]);
         }
-        $branch = ! empty($data['department_id']) ? Department::findOrFail($data['department_id'])->branch_id : ($record->branch_id ?? Branch::firstOrFail()->id);
-        if ($record->exists && ! $record->is_admin) {
-            abort_unless($branch === $record->branch_id, 422, 'Bagian akun tidak sesuai dengan data yang sudah ada.');
+
+        $selectedLocations = $locationIds !== []
+            ? Location::whereIn('id', $locationIds)->get(['id', 'branch_id'])
+            : collect();
+
+        $distinctBranches = $selectedLocations->pluck('branch_id')->filter()->unique()->values();
+        if ($distinctBranches->count() > 1) {
+            abort(422, 'Seluruh lokasi penugasan akun harus berada dalam satu cabang yang sama.');
         }
+
+        $branch = $distinctBranches->first() ?? ($record->branch_id ?? Branch::firstOrFail()->id);
+        if ($record->exists && ! $record->is_admin && $record->branch_id && $distinctBranches->isNotEmpty()) {
+            abort_unless((int) $branch === (int) $record->branch_id, 422, 'Lokasi penugasan akun tidak sesuai dengan cabang data yang sudah ada.');
+        }
+
         $data['branch_id'] = $data['is_admin'] ? null : $branch;
+        $data['department_id'] = null;
+        $data['location_id'] = $locationIds[0] ?? null;
+
         if (! empty($data['password'])) {
             $data['password'] = Hash::make($data['password']);
         } else {
             unset($data['password']);
         }
-        DB::transaction(function () use ($record, $data, $modules) {
+        DB::transaction(function () use ($record, $data, $modules, $locationIds) {
             $admins = User::where('is_admin', true)->where('active', true)->orderBy('id')->lockForUpdate()->get();
             $current = $record->exists ? User::whereKey($record->id)->lockForUpdate()->firstOrFail() : null;
             abort_if($current?->is_admin && $current->active && (! $data['is_admin'] || ! $data['active']) && $admins->count() <= 1, 422, 'Admin aktif terakhir harus dipertahankan.');
             $before = $record->getAttributes();
             unset($before['password'], $before['remember_token']);
             $before['modules'] = $record->exists ? $record->modules()->pluck('module')->all() : [];
+            $before['location_ids'] = $record->exists ? $record->assignedLocationIds() : [];
             $record->fill($data)->save();
+            $record->syncLocations($locationIds);
             UserModule::where('user_id', $record->id)->delete();
             foreach ($data['is_admin'] ? [] : $modules as $module) {
                 UserModule::create(['user_id' => $record->id, 'module' => $module]);
@@ -382,6 +396,7 @@ class AdminController extends Controller
             $after = $record->getAttributes();
             unset($after['password'], $after['remember_token']);
             $after['modules'] = $data['is_admin'] ? [] : $modules;
+            $after['location_ids'] = $locationIds;
             ActivityLog::record($record, 'account_access_saved', ['before' => $before, 'after' => $after]);
         });
 

@@ -29,11 +29,18 @@ class DailyCheckService
             if (! $machine->active || ! $schedule?->dueOn(today())) {
                 throw ValidationException::withMessages(['machine' => 'Mesin tidak aktif atau tidak memiliki jadwal daily hari ini.']);
             }
+            $user = auth()->user();
+            $inspectionLocId = $user->hasLocation((int) $machine->location_id)
+                ? $machine->location_id
+                : ($user->primaryLocationId() ?? $machine->location_id);
+
             $inspection = Inspection::create([
                 'machine_id' => $machine->id,
-                'department_id' => auth()->user()->department_id,
-                'owner_department_id' => $machine->department_id,
-                'user_id' => auth()->id(),
+                'location_id' => $inspectionLocId,
+                'owner_location_id' => $machine->location_id,
+                'department_id' => null,
+                'owner_department_id' => null,
+                'user_id' => $user->id,
                 'inspection_date' => today(),
                 'snapshot' => [
                     'name' => $schedule->checklist->name,
@@ -47,17 +54,23 @@ class DailyCheckService
         });
     }
 
-    public function requestTransfer(Machine $machine): ?TransferRequest
+    public function requestTransfer(Machine $machine, ?int $targetLocationId = null): ?TransferRequest
     {
         // Caller holds the machine row lock; this also serializes different submitting accounts.
         $user = auth()->user();
-        $targetDeptId = $user->department_id ?? $machine->department_id;
-        $targetLocId = $user->location_id;
 
-        $deptChanged = (int) $machine->department_id !== (int) $targetDeptId;
-        $locChanged = $targetLocId && (int) $machine->location_id !== (int) $targetLocId;
+        if ($user->hasLocation((int) $machine->location_id)) {
+            return null;
+        }
 
-        if (! $deptChanged && ! $locChanged) {
+        $targetLocId = null;
+        if ($targetLocationId && ($user->is_admin || $user->hasLocation($targetLocationId))) {
+            $targetLocId = $targetLocationId;
+        } else {
+            $targetLocId = $user->primaryLocationId();
+        }
+
+        if (! $targetLocId || (int) $machine->location_id === (int) $targetLocId) {
             return null;
         }
 
@@ -70,8 +83,8 @@ class DailyCheckService
 
         $transfer = TransferRequest::create([
             'machine_id' => $machine->id,
-            'from_department_id' => $machine->department_id,
-            'to_department_id' => $targetDeptId,
+            'from_department_id' => null,
+            'to_department_id' => null,
             'from_location_id' => $machine->location_id,
             'to_location_id' => $targetLocId,
             'user_id' => $user->id,
@@ -79,8 +92,6 @@ class DailyCheckService
         ]);
 
         ActivityLog::record($transfer, 'transfer_requested', [
-            'from_department_id' => $machine->department_id,
-            'to_department_id' => $targetDeptId,
             'from_location_id' => $machine->location_id,
             'to_location_id' => $targetLocId,
         ]);

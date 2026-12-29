@@ -23,7 +23,7 @@ class PpmNotificationService
         }
 
         $candidates = RepairRequest::visibleQueryFor($user)
-            ->with(['machine', 'department', 'location'])
+            ->with(['machine', 'location'])
             ->whereIn('status', $actionStatuses)
             ->orderByRaw("CASE WHEN urgency = 'mendesak' THEN 0 ELSE 1 END")
             ->latest('updated_at')

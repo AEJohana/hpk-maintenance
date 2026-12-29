@@ -82,6 +82,18 @@ class Machine extends Model
         return $this->hasMany(RepairRequest::class);
     }
 
+    public function pmForms()
+    {
+        return $this->belongsToMany(PmForm::class, 'mstrs_pm_form_machines', 'machine_id', 'pm_form_id')
+            ->withPivot(['default_period', 'active'])
+            ->withTimestamps();
+    }
+
+    public function pmReports()
+    {
+        return $this->hasMany(PmReport::class, 'machine_id');
+    }
+
     public function standbys()
     {
         return $this->hasMany(MachineStandby::class)->latest('started_on')->latest('id');

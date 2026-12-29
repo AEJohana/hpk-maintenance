@@ -25,6 +25,8 @@ class PpmNotificationTest extends TestCase
 
     private Location $loc;
 
+    private Location $locOther;
+
     private Machine $machine;
 
     private User $requesterProd;
@@ -49,6 +51,7 @@ class PpmNotificationTest extends TestCase
         $this->deptProd = Department::create(['name' => 'Produksi', 'branch_id' => $this->branch->id, 'active' => true]);
         $this->deptOther = Department::create(['name' => 'QC', 'branch_id' => $this->branch->id, 'active' => true]);
         $this->loc = Location::create(['name' => 'Line 1 Body 4', 'area' => 'Pabrik', 'branch_id' => $this->branch->id, 'active' => true]);
+        $this->locOther = Location::create(['name' => 'Line QC Lab', 'area' => 'Gedung QC', 'branch_id' => $this->branch->id, 'active' => true]);
 
         $this->machine = Machine::create([
             'branch_id' => $this->branch->id,
@@ -60,16 +63,16 @@ class PpmNotificationTest extends TestCase
             'active' => true,
         ]);
 
-        $this->requesterProd = $this->makeUser('Pemohon Prod', 'req.prod@test.example', $this->deptProd->id, 'ppm_request');
-        $this->requesterOther = $this->makeUser('Pemohon QC', 'req.qc@test.example', $this->deptOther->id, 'ppm_request');
-        $this->funcHeadProd = $this->makeUser('Kepala Fungsi Prod', 'fh.prod@test.example', $this->deptProd->id, 'ppm_function_head');
-        $this->funcHeadOther = $this->makeUser('Kepala Fungsi QC', 'fh.qc@test.example', $this->deptOther->id, 'ppm_function_head');
+        $this->requesterProd = $this->makeUser('Pemohon Prod', 'req.prod@test.example', $this->loc->id, 'ppm_request');
+        $this->requesterOther = $this->makeUser('Pemohon QC', 'req.qc@test.example', $this->locOther->id, 'ppm_request');
+        $this->funcHeadProd = $this->makeUser('Kepala Fungsi Prod', 'fh.prod@test.example', $this->loc->id, 'ppm_function_head');
+        $this->funcHeadOther = $this->makeUser('Kepala Fungsi QC', 'fh.qc@test.example', $this->locOther->id, 'ppm_function_head');
         $this->maintenance = $this->makeUser('Teknisi MTC', 'mtc@test.example', null, 'ppm_maintenance');
         $this->mtcHead = $this->makeUser('Kepala MTC', 'mtc.head@test.example', null, 'ppm_maintenance_head');
-        $this->nonPpmUser = $this->makeUser('Monitoring Only', 'mon@test.example', $this->deptProd->id, 'monitoring');
+        $this->nonPpmUser = $this->makeUser('Monitoring Only', 'mon@test.example', $this->loc->id, 'monitoring');
     }
 
-    private function makeUser(string $name, string $email, ?int $deptId, string $module): User
+    private function makeUser(string $name, string $email, ?int $locationId, string $module): User
     {
         $user = User::create([
             'name' => $name,
@@ -77,9 +80,12 @@ class PpmNotificationTest extends TestCase
             'email' => $email,
             'password' => Hash::make('password1234'),
             'branch_id' => $this->branch->id,
-            'department_id' => $deptId,
+            'location_id' => $locationId,
             'active' => true,
         ]);
+        if ($locationId) {
+            $user->syncLocations([$locationId]);
+        }
         UserModule::create(['user_id' => $user->id, 'module' => $module]);
 
         return $user;

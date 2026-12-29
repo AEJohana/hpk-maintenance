@@ -181,12 +181,13 @@ class RepairRequest extends Model
     public static function visibleQueryFor(User $user): Builder
     {
         $query = Access::scope(self::query());
+        $locIds = $user->assignedLocationIds();
 
-        if (! self::canViewMaintenanceSection($user) && ! ($user->can('ppm.know') && ! $user->department_id)) {
-            $query->where(function (Builder $q) use ($user) {
+        if (! self::canViewMaintenanceSection($user) && ! ($user->can('ppm.know') && $locIds === [])) {
+            $query->where(function (Builder $q) use ($user, $locIds) {
                 $q->where('requested_by', $user->id);
-                if ($user->department_id) {
-                    $q->orWhere('department_id', $user->department_id);
+                if ($locIds !== []) {
+                    $q->orWhereIn('location_id', $locIds);
                 }
             });
         }
@@ -200,7 +201,7 @@ class RepairRequest extends Model
             return true;
         }
 
-        if ($user->can('ppm.know') && ! $user->department_id) {
+        if ($user->can('ppm.know') && ! $user->hasAssignedLocations()) {
             return true;
         }
 
@@ -208,7 +209,7 @@ class RepairRequest extends Model
             return true;
         }
 
-        return (bool) ($user->department_id && $this->department_id && (int) $this->department_id === (int) $user->department_id);
+        return (bool) ($this->location_id && $user->hasLocation((int) $this->location_id));
     }
 
     public function canUserKnow(User $user): bool
@@ -217,11 +218,11 @@ class RepairRequest extends Model
             return false;
         }
 
-        if ($user->is_admin || ! $user->department_id || ! $this->department_id) {
+        if ($user->is_admin || ! $user->hasAssignedLocations() || ! $this->location_id) {
             return true;
         }
 
-        return (int) $this->department_id === (int) $user->department_id;
+        return $user->hasLocation((int) $this->location_id);
     }
 
     public function canUserHandover(User $user): bool
@@ -234,7 +235,7 @@ class RepairRequest extends Model
             return true;
         }
 
-        return (bool) ($user->department_id && $this->department_id && (int) $this->department_id === (int) $user->department_id);
+        return (bool) ($this->location_id && $user->hasLocation((int) $this->location_id));
     }
 
     public static function pendingActionCountFor(User $user): int

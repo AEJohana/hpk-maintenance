@@ -526,7 +526,7 @@ class PpmModuleTest extends TestCase
     {
         $admin = $this->makeUser([], true, null, $this->dept->id, 'Administrator');
 
-        // QR 3-segmen lookup berhasil mengembalikan detail mesin, seksi & sub seksi
+        // QR 3-segmen lookup berhasil mengembalikan detail mesin, area & lokasi
         $this->actingAs($admin)
             ->postJson(route('ppm.lookup-machine'), ['code' => 'GMAW / GMAW-003 / PRD Maintenance - GMAW'])
             ->assertOk()
@@ -534,9 +534,8 @@ class PpmModuleTest extends TestCase
                 'id' => $this->machine->id,
                 'name' => 'GMAW',
                 'code' => 'GMAW-003',
-                'department_id' => $this->dept->id,
-                'department_name' => 'Produksi',
                 'location_id' => $this->loc->id,
+                'location_area' => 'Pabrik',
                 'location_name' => 'Line 1 Body 4',
             ]);
 

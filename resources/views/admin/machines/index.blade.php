@@ -65,8 +65,8 @@
                             @endif
                         </td>
                         <td data-label="Penempatan" role="cell">
-                            <div>{{ $r->department->name ?? '-' }}</div>
-                            <small class="muted">{{ $r->location?->area }} · {{ $r->location?->name ?? '-' }}</small>
+                            <div><strong>{{ $r->location?->name ?? '-' }}</strong></div>
+                            <small class="muted">{{ $r->location?->area ?? '-' }}</small>
                         </td>
                         <td data-label="Formulir Ceklist" role="cell">
                             @if($r->form_name)

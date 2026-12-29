@@ -25,20 +25,11 @@
             </select>
         </div>
         <div class="filter-group">
-            <label for="as-dept">Bagian</label>
-            <select id="as-dept" name="department_id">
-                <option value="">Semua Bagian</option>
-                @foreach($departments as $d)
-                    <option value="{{ $d->id }}" @selected((string) $departmentId === (string) $d->id)>{{ $d->name }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div class="filter-group">
-            <label for="as-loc">Lokasi / Line</label>
+            <label for="as-loc">Area / Lokasi</label>
             <select id="as-loc" name="location_id">
                 <option value="">Semua Lokasi</option>
                 @foreach($locations as $l)
-                    <option value="{{ $l->id }}" @selected((string) $locationId === (string) $l->id)>{{ $l->name }}</option>
+                    <option value="{{ $l->id }}" @selected((string) $locationId === (string) $l->id)>{{ $l->area }} / {{ $l->name }}</option>
                 @endforeach
             </select>
         </div>
@@ -84,7 +75,7 @@
                 <tr>
                     <th style="width: 44px;">Pilih</th>
                     <th>Kode &amp; Nama Mesin</th>
-                    <th>Bagian / Line</th>
+                    <th>Area / Lokasi</th>
                     <th>Template Saat Ini</th>
                 </tr>
             </thead>
@@ -101,8 +92,8 @@
                         <td data-label="Mesin">
                             <strong>{{ $m->code }}</strong> · {{ $m->name }}
                         </td>
-                        <td data-label="Bagian / Line">
-                            {{ $m->department?->name ?? '-' }} · {{ $m->location?->name ?? '-' }}
+                        <td data-label="Area / Lokasi">
+                            {{ $m->location?->area ?? '-' }} · {{ $m->location?->name ?? '-' }}
                         </td>
                         <td data-label="Template Saat Ini">
                             @if($isAssigned)

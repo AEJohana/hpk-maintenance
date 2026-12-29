@@ -23,16 +23,22 @@ class DashboardController extends Controller
         Access::require('monitoring.view');
         $request->validate([
             'date' => 'nullable|date_format:Y-m-d|before_or_equal:today',
-            'department' => ['nullable', 'exists:'.(new Department)->getTable().',id'],
+            'location' => ['nullable', 'exists:'.(new Location)->getTable().',id'],
             'status' => 'nullable|in:all,pending,checked,standby',
             'q' => 'nullable|string|max:100',
         ]);
-        if ($request->filled('department')) {
-            Access::object(Department::findOrFail($request->department));
+        if ($request->filled('location')) {
+            Access::object(Location::findOrFail($request->location));
         }
+        $user = auth()->user();
         $date = Carbon::parse($request->query('date', today()->toDateString()));
-        $department = auth()->user()->hasModule('daily') && ! auth()->user()->is_admin && ! auth()->user()->hasModule('verification') ? auth()->user()->department_id : $request->query('department');
-        $branch = auth()->user()->role === 'admin' ? null : auth()->user()->branch_id;
+        $scopedToUserLocations = $user->hasModule('daily') && ! $user->is_admin && ! $user->hasModule('verification');
+        $userLocationIds = $scopedToUserLocations ? $user->assignedLocationIds() : [];
+        $location = $request->filled('location') ? (int) $request->query('location') : null;
+        if ($scopedToUserLocations && $location && ! in_array($location, $userLocationIds, true)) {
+            $location = null;
+        }
+        $branch = $user->role === 'admin' ? null : $user->branch_id;
         if ($branch) {
             Branch::findOrFail($branch);
         }
@@ -40,7 +46,8 @@ class DashboardController extends Controller
         $q = trim((string) $request->query('q', ''));
 
         $baseQuery = Access::scope(Machine::query())
-            ->when($department, fn ($query) => $query->where('department_id', $department))
+            ->when($location, fn ($query) => $query->where('location_id', $location))
+            ->when(! $location && $scopedToUserLocations, fn ($query) => $userLocationIds !== [] ? $query->whereIn('location_id', $userLocationIds) : $query->whereRaw('1 = 0'))
             ->when($branch, fn ($query) => $query->where('branch_id', $branch))
             ->when($q !== '', fn ($query) => $query->where(fn ($sq) => $sq->where('code', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%")));
 
@@ -77,9 +84,8 @@ class DashboardController extends Controller
         $pageRecords = $pageIds->isEmpty()
             ? collect()
             : Machine::query()
-                ->select(['id', 'code', 'name', 'department_id', 'location_id', 'active', 'machine_status'])
+                ->select(['id', 'code', 'name', 'location_id', 'active', 'machine_status'])
                 ->with([
-                    'department:id,name',
                     'location:id,name,area',
                     'inspections' => fn ($iq) => $iq->select(['id', 'machine_id', 'inspection_date', 'status'])->whereDate('inspection_date', $date),
                 ])
@@ -96,17 +102,29 @@ class DashboardController extends Controller
         );
 
         $results = Access::scope(Inspection::query())
-            ->with(['machine:id,code,name,branch_id,department_id', 'department:id,name'])
+            ->with(['machine:id,code,name,branch_id,location_id', 'location:id,name', 'ownerLocation:id,name'])
             ->whereDate('inspection_date', $date)
-            ->when($department, fn ($query) => $query->where(fn ($sq) => $sq->where('department_id', $department)->orWhere('owner_department_id', $department)
-                ->orWhereHas('machine', fn ($m) => $m->where('department_id', $department))))
+            ->when($location, fn ($query) => $query->where(fn ($sq) => $sq->where('location_id', $location)->orWhere('owner_location_id', $location)
+                ->orWhereHas('machine', fn ($m) => $m->where('location_id', $location))))
+            ->when(! $location && $scopedToUserLocations, fn ($query) => $userLocationIds !== []
+                ? $query->where(fn ($sq) => $sq->whereIn('location_id', $userLocationIds)->orWhereIn('owner_location_id', $userLocationIds)
+                    ->orWhereHas('machine', fn ($m) => $m->whereIn('location_id', $userLocationIds)))
+                : $query->whereRaw('1 = 0'))
             ->when($branch, fn ($query) => $query->whereHas('machine', fn ($m) => $m->where('branch_id', $branch)))
+            ->get();
+
+        $locationsList = Access::scope(Location::query())
+            ->select(['id', 'name', 'area'])
+            ->where('active', true)
+            ->when($scopedToUserLocations, fn ($lq) => $userLocationIds !== [] ? $lq->whereIn('id', $userLocationIds) : $lq->whereRaw('1 = 0'))
+            ->orderBy('area')
+            ->orderBy('name')
             ->get();
 
         return view('dashboard', [
             'branches' => Branch::select(['id', 'name'])->get(),
             'branch' => $branch,
-            'departments' => Access::scope(Department::query())->select(['id', 'name'])->get(),
+            'locations' => $locationsList,
         ] + compact(
             'machines',
             'due',
@@ -116,7 +134,7 @@ class DashboardController extends Controller
             'uncheckedDueCount',
             'results',
             'date',
-            'department',
+            'location',
             'statusFilter',
             'q'
         ));
@@ -126,9 +144,10 @@ class DashboardController extends Controller
     {
         Access::require('machines.history');
         Access::object($machine);
-        abort_unless(! auth()->user()->hasModule('daily') || auth()->user()->is_admin || auth()->user()->hasModule('verification') || auth()->user()->department_id === $machine->department_id, 403);
-        $history = $machine->inspections()->with('department', 'ownerDepartment')->latest('inspection_date')->paginate(20);
-        $transfers = TransferRequest::with('fromDepartment', 'toDepartment')->where('machine_id', $machine->id)->latest()->get();
+        $user = auth()->user();
+        abort_unless(! $user->hasModule('daily') || $user->is_admin || $user->hasModule('verification') || $user->hasLocation((int) $machine->location_id), 403);
+        $history = $machine->inspections()->with('location', 'ownerLocation', 'creator')->latest('inspection_date')->paginate(20);
+        $transfers = TransferRequest::with('fromLocation', 'toLocation', 'requester')->where('machine_id', $machine->id)->latest()->get();
         $repairRequests = auth()->user()->can('ppm.view')
             ? RepairRequest::visibleQueryFor(auth()->user())->where('machine_id', $machine->id)->latest('id')->limit(15)->get()
             : collect();
@@ -161,32 +180,31 @@ class DashboardController extends Controller
     public function myAssets(Request $request, MachineStandbyService $standbyService)
     {
         $user = auth()->user();
-        abort_unless($user->is_admin || $user->hasModule('daily') || $user->hasModule('monitoring') || $user->department_id || $user->location_id, 403);
+        $user->loadMissing('locations');
+        $userLocationIds = $user->assignedLocationIds();
+        abort_unless($user->is_admin || $user->hasModule('daily') || $user->hasModule('monitoring') || $userLocationIds !== [], 403);
 
-        $selectedLocation = $request->query('location_id', $user->location_id);
+        $rawLoc = $request->query('location_id');
+        $selectedLocation = filled($rawLoc) ? (int) $rawLoc : null;
+        if (! $user->is_admin && $userLocationIds !== [] && $selectedLocation && ! in_array($selectedLocation, $userLocationIds, true)) {
+            $selectedLocation = null;
+        }
         $statusFilter = (string) $request->query('status', 'all');
         $q = trim((string) $request->query('q', ''));
         $today = today();
 
         $baseQuery = Machine::query()->where('active', true);
 
-        // Scope to user's assigned line/department
+        // Scope to user's assigned multi-locations
         if (! $user->is_admin) {
             if ($user->branch_id) {
                 $baseQuery->where('branch_id', $user->branch_id);
             }
-            $baseQuery->where(function ($sq) use ($user, $selectedLocation) {
-                if ($selectedLocation) {
-                    $sq->where('location_id', $selectedLocation);
-                } elseif ($user->location_id && $user->department_id) {
-                    $sq->where('location_id', $user->location_id)
-                        ->orWhere('department_id', $user->department_id);
-                } elseif ($user->location_id) {
-                    $sq->where('location_id', $user->location_id);
-                } elseif ($user->department_id) {
-                    $sq->where('department_id', $user->department_id);
-                }
-            });
+            if ($selectedLocation) {
+                $baseQuery->where('location_id', $selectedLocation);
+            } elseif ($userLocationIds !== []) {
+                $baseQuery->whereIn('location_id', $userLocationIds);
+            }
         } elseif ($selectedLocation) {
             $baseQuery->where('location_id', $selectedLocation);
         }
@@ -242,12 +260,11 @@ class DashboardController extends Controller
             ? collect()
             : Machine::query()
                 ->select([
-                    'id', 'branch_id', 'department_id', 'location_id', 'code', 'name',
+                    'id', 'branch_id', 'location_id', 'code', 'name',
                     'brand', 'model', 'form_name', 'condition', 'condition_percentage',
                     'machine_status', 'power_kw', 'capacity', 'active',
                 ])
                 ->with([
-                    'department:id,name',
                     'location:id,name,area',
                     'inspections' => fn ($iq) => $iq->with(['submitter:id,name', 'creator:id,name'])->whereDate('inspection_date', $today),
                     'activeStandby.setter:id,name',
@@ -264,11 +281,14 @@ class DashboardController extends Controller
             ['path' => $request->url(), 'query' => $request->query()]
         );
 
-        $availableLocations = Location::query()
-            ->select(['id', 'name', 'area'])
-            ->where('active', true)
-            ->orderBy('name')
-            ->get();
+        $availableLocations = (! $user->is_admin && $userLocationIds !== [])
+            ? $user->locations->where('active', true)->values()
+            : Access::scope(Location::query())
+                ->select(['id', 'name', 'area'])
+                ->where('active', true)
+                ->orderBy('area')
+                ->orderBy('name')
+                ->get();
 
         $canScan = $user->can('inspections.scan');
 

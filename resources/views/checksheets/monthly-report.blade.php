@@ -17,8 +17,8 @@
         <small class="muted">{{ $report['document_code'] }}</small>
         <h1>{{ $machine->code }} · {{ $machine->name }}</h1>
         <p class="muted">
-            Seksi: <strong>{{ $machine->department?->name ?? '-' }}</strong> ·
-            Sub Seksi: <strong>{{ $machine->location?->name ?? '-' }}</strong> ·
+            Area: <strong>{{ $machine->location?->area ?? '-' }}</strong> ·
+            Lokasi / Line: <strong>{{ $machine->location?->name ?? '-' }}</strong> ·
             Template: <strong>{{ $report['template_name'] }}</strong>
         </p>
     </div>

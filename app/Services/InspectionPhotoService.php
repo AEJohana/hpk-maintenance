@@ -70,12 +70,12 @@ class InspectionPhotoService
 
     public function buildWatermarkLines(Inspection $inspection, User $actor, Carbon $capturedAt): array
     {
-        $inspection->loadMissing(['machine.location', 'department']);
+        $inspection->loadMissing(['machine.location', 'ownerLocation']);
         $machine = $inspection->machine;
 
         $machineCode = $machine?->code ?: '-';
         $machineName = $machine?->name ?: 'Mesin';
-        $lineName = $machine?->location?->name ?: ($inspection->department?->name ?: '-');
+        $lineName = $inspection->ownerLocation?->name ?: ($machine?->location?->name ?: '-');
         $actorName = trim((string) $actor->name) ?: 'Operator';
 
         return [

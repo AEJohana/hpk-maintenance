@@ -41,7 +41,7 @@
 <div class="card">
     <h2>Konfigurasi Jadwal Pengingat</h2>
     <p class="muted" style="margin-top: 0;">
-        Notifikasi akan dikirim ke akun yang memiliki modul <strong>Pemeriksaan Harian</strong> apabila masih ada mesin pada line atau bagian tanggung jawabnya yang belum disubmit pada hari tersebut. Pengingat berhenti otomatis begitu seluruh mesin selesai diperiksa.
+        Notifikasi akan dikirim ke akun yang memiliki modul <strong>Pemeriksaan Harian</strong> apabila masih ada mesin pada area/lokasi tanggung jawabnya yang belum disubmit pada hari tersebut. Pengingat berhenti otomatis begitu seluruh mesin selesai diperiksa.
     </p>
 
     <form method="post" action="{{ route('admin.reminders.update') }}">

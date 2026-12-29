@@ -23,10 +23,13 @@ class AuthorizationTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function user(array $modules = [], bool $admin = false, int $branch = 1, ?int $department = null): User
+    private function user(array $modules = [], bool $admin = false, int $branch = 1, ?int $locationId = null): User
     {
         $uid = uniqid('u_');
-        $u = User::create(['name' => 'Kepala Regu '.$uid, 'username' => $uid, 'email' => $uid.'@test.example', 'password' => Hash::make('password1234'), 'is_admin' => $admin, 'active' => true, 'position' => 'Kepala Regu Produksi', 'branch_id' => $admin ? null : $branch, 'department_id' => $department]);
+        $u = User::create(['name' => 'Kepala Regu '.$uid, 'username' => $uid, 'email' => $uid.'@test.example', 'password' => Hash::make('password1234'), 'is_admin' => $admin, 'active' => true, 'position' => 'Kepala Regu Produksi', 'branch_id' => $admin ? null : $branch, 'location_id' => $locationId]);
+        if ($locationId) {
+            $u->syncLocations([$locationId]);
+        }
         foreach ($modules as $module) {
             DB::table((new \App\Models\UserModule)->getTable())->insert(['user_id' => $u->id, 'module' => $module]);
         }
@@ -50,7 +53,7 @@ class AuthorizationTest extends TestCase
         $m = $this->machine();
         $admin = $this->user([], true);
         $this->actingAs($admin)->get('/admin?tab=users')->assertOk()->assertSee('Akses modul')->assertDontSee('Branch Admin')->assertDontSee('Filter cabang');
-        $payload = ['name' => 'Budi', 'username' => 'budi', 'email' => 'budi@test.example', 'password' => 'password1234', 'position' => 'Kepala Regu', 'is_admin' => 0, 'active' => 1, 'department_id' => $m->department_id, 'modules' => ['daily']];
+        $payload = ['name' => 'Budi', 'username' => 'budi', 'email' => 'budi@test.example', 'password' => 'password1234', 'position' => 'Kepala Regu', 'is_admin' => 0, 'active' => 1, 'location_ids' => [$m->location_id], 'modules' => ['daily']];
         $this->post('/admin/users', $payload)->assertRedirect();
         $budi = User::where('username', $payload['username'])->firstOrFail();
         $this->assertTrue($budi->hasModule('daily'));
@@ -68,8 +71,8 @@ class AuthorizationTest extends TestCase
     public function test_cross_department_submission_requests_transfer_and_notifies_verifier_separately(): void
     {
         $m = $this->machine();
-        $oldOwner = $m->department_id;
-        $new = Department::create(['name' => 'Produksi Baru', 'branch_id' => 1]);
+        $oldOwner = $m->location_id;
+        $new = Location::create(['name' => 'Line Produksi Baru', 'area' => 'Gedung B', 'branch_id' => 1]);
         $kr = $this->user(['daily'], false, 1, $new->id);
         $reviewer = $this->user(['verification', 'transfers']);
         $this->actingAs($kr)->post('/daily-check', ['lookup' => 'qr', 'code' => $m->qr_value])->assertRedirect();
@@ -82,14 +85,14 @@ class AuthorizationTest extends TestCase
             'completion_photo' => UploadedFile::fake()->image('proof.jpg', 320, 240),
         ])->assertRedirect();
         $transfer = TransferRequest::firstOrFail();
-        $this->assertEquals($oldOwner, $m->fresh()->department_id);
+        $this->assertEquals($oldOwner, $m->fresh()->location_id);
         $this->assertEquals($kr->id, $i->fresh()->submitted_by);
         $this->get('/inspections/'.$i->id)->assertSee('sedang menunggu verifikasi')->assertSee($kr->name);
         $this->post('/inspections/'.$i->id.'/transfer')->assertRedirect();
         $this->assertDatabaseCount(TransferRequest::class, 1);
         $this->actingAs($reviewer)->get('/')->assertOk()->assertSee('1 permintaan perpindahan mesin menunggu keputusan');
         $this->post('/reviews/transfers/'.$transfer->id, ['decision' => 'approved', 'reason' => 'Mesin sudah dipindahkan'])->assertRedirect();
-        $this->assertEquals($new->id, $m->fresh()->department_id);
+        $this->assertEquals($new->id, $m->fresh()->location_id);
         $this->assertEquals('pending', $i->fresh()->status);
         $this->post('/reviews/inspections/'.$i->id, ['decision' => 'verified'])->assertRedirect();
         $this->assertEquals($reviewer->id, $i->fresh()->verified_by);
@@ -99,7 +102,7 @@ class AuthorizationTest extends TestCase
     public function test_module_revocation_and_disabled_account_apply_to_active_sessions(): void
     {
         $m = $this->machine();
-        $u = $this->user(['daily'], false, 1, $m->department_id);
+        $u = $this->user(['daily'], false, 1, $m->location_id);
         $this->actingAs($u)->get('/daily-check')->assertOk();
         DB::table((new \App\Models\UserModule)->getTable())->where('user_id', $u->id)->delete();
         $this->get('/daily-check')->assertForbidden();
@@ -117,7 +120,7 @@ class AuthorizationTest extends TestCase
         $admin = $this->user([], true);
         $this->actingAs($admin);
         $payload = ['name' => 'KR', 'username' => 'kr', 'email' => 'kr@test.example', 'password' => 'password1234', 'is_admin' => 0, 'active' => 1, 'modules' => ['daily']];
-        $this->post('/admin/users', $payload)->assertSessionHasErrors('department_id');
+        $this->post('/admin/users', $payload)->assertSessionHasErrors('location_ids');
         $payload['modules'] = ['unknown'];
         $this->post('/admin/users', $payload)->assertSessionHasErrors('modules.0');
         $this->post('/admin/users', ['id' => $admin->id, 'name' => $admin->name, 'username' => $admin->username, 'email' => $admin->email, 'is_admin' => 1, 'active' => 0])->assertStatus(422);
@@ -130,9 +133,9 @@ class AuthorizationTest extends TestCase
         $b = Branch::create(['name' => 'Data lama terpisah']);
         $local = $this->machine();
         $foreign = $this->machine($b->id);
-        $u = $this->user(['daily'], false, 1, $local->department_id);
-        $other = $this->user(['daily'], false, $b->id, $foreign->department_id);
-        $i = Inspection::create(['machine_id' => $foreign->id, 'department_id' => $foreign->department_id, 'owner_department_id' => $foreign->department_id, 'user_id' => $other->id, 'inspection_date' => today(), 'snapshot' => ['name' => 'X', 'items' => []]]);
+        $u = $this->user(['daily'], false, 1, $local->location_id);
+        $other = $this->user(['daily'], false, $b->id, $foreign->location_id);
+        $i = Inspection::create(['machine_id' => $foreign->id, 'location_id' => $foreign->location_id, 'owner_location_id' => $foreign->location_id, 'user_id' => $other->id, 'inspection_date' => today(), 'snapshot' => ['name' => 'X', 'items' => []]]);
         $this->actingAs($u)->post('/daily-check', ['lookup' => 'qr', 'code' => $foreign->qr_value])->assertSessionHasErrors('code');
         $this->withSession(['scanned_inspections' => [$i->id => $u->id]])->get('/inspections/'.$i->id)->assertNotFound();
         $this->get('/inspections/'.$i->id.'/photos/0')->assertNotFound();

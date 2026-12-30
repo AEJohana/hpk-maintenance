@@ -14,6 +14,7 @@
         <p class="muted">Daftar laporan pemeriksaan berkala (1B / 3B / 6B / 1T), antrean Approval 2 Tahap, dan arsip cetak Excel/PDF.</p>
     </div>
     <div class="heading-actions">
+        <a class="button secondary" href="{{ route('pm.schedules.index') }}">Jadwal PM (4 Minggu)</a>
         @if($canManageForms)
             <a class="button secondary" href="{{ route('pm.forms.index') }}">Kelola Form PM</a>
         @endif

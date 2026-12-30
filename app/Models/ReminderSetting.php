@@ -16,6 +16,11 @@ class ReminderSetting extends Model
         'repeat_minutes' => 'integer',
         'weekdays' => 'array',
         'sound_enabled' => 'boolean',
+        'pm_enabled' => 'boolean',
+        'pm_lead_days' => 'integer',
+        'pm_repeat_minutes' => 'integer',
+        'pm_sound_enabled' => 'boolean',
+        'pm_notify_approval' => 'boolean',
     ];
 
     public const DEFAULT_WEEKDAYS = [1, 2, 3, 4, 5, 6];
@@ -46,6 +51,11 @@ class ReminderSetting extends Model
             'sound_enabled' => true,
             'title' => 'Pengingat Pemeriksaan Harian',
             'message' => null,
+            'pm_enabled' => true,
+            'pm_lead_days' => 7,
+            'pm_repeat_minutes' => 60,
+            'pm_sound_enabled' => true,
+            'pm_notify_approval' => true,
         ];
     }
 

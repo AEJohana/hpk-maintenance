@@ -17,7 +17,8 @@ class PmApprovalService
 {
     public function __construct(
         private readonly PmSignatureStorage $signatureStorage,
-        private readonly PmDocumentGeneratorService $documentGenerator
+        private readonly PmDocumentGeneratorService $documentGenerator,
+        private readonly PmScheduleService $scheduleService
     ) {}
 
     /**
@@ -154,6 +155,10 @@ class PmApprovalService
 
             $locked->forceFill($updates)->save();
 
+            if ($strictSubmit) {
+                $this->scheduleService->advanceOnSubmit($locked);
+            }
+
             ActivityLog::record($locked, $strictSubmit ? 'pm_report_submitted' : 'pm_draft_saved', [
                 'report_code' => $locked->report_code,
                 'actor' => $actor->name,
@@ -215,6 +220,10 @@ class PmApprovalService
                 'status' => $isPass ? PmReport::STATUS_WAITING_APPROVAL : PmReport::STATUS_REJECTED_EXAMINATION,
                 'output_status' => PmReport::OUTPUT_NOT_READY,
             ])->save();
+
+            if (! $isPass) {
+                $this->scheduleService->revertOnReject($locked);
+            }
 
             ActivityLog::record($locked, $isPass ? 'pm_examination_passed' : 'pm_examination_rejected', [
                 'report_code' => $locked->report_code,
@@ -281,6 +290,10 @@ class PmApprovalService
                 'approval_signature_path' => $sigPath,
                 'status' => $isApprove ? PmReport::STATUS_APPROVED : PmReport::STATUS_REJECTED_APPROVAL,
             ])->save();
+
+            if (! $isApprove) {
+                $this->scheduleService->revertOnReject($locked);
+            }
 
             ActivityLog::record($locked, $isApprove ? 'pm_approval_approved' : 'pm_approval_rejected', [
                 'report_code' => $locked->report_code,

@@ -217,14 +217,24 @@ class PmExcelTemplateService
 
         $machineSnap = $report->machine_snapshot ?? [];
         $haystack = mb_strtolower(trim(
-            ($machineSnap['brand'] ?? '').' '.($machineSnap['model'] ?? '').' '.($machineSnap['name'] ?? '')
+            ($machineSnap['brand'] ?? '').' '.($machineSnap['model'] ?? '').' '.($machineSnap['name'] ?? '').' '.($machineSnap['code'] ?? '')
         ), 'UTF-8');
 
         if ($haystack !== '') {
-            $brandMatched = $candidates->first(function (PmExcelTemplate $tpl) use ($haystack): bool {
-                $filter = mb_strtolower(trim((string) $tpl->brand_filter), 'UTF-8');
+            $compactHaystack = (string) preg_replace('/[\s\-_]+/', '', $haystack);
 
-                return $filter !== '' && str_contains($haystack, $filter);
+            $brandMatched = $candidates->first(function (PmExcelTemplate $tpl) use ($haystack, $compactHaystack): bool {
+                $filter = mb_strtolower(trim((string) $tpl->brand_filter), 'UTF-8');
+                if ($filter === '') {
+                    return false;
+                }
+                if (str_contains($haystack, $filter)) {
+                    return true;
+                }
+
+                $compactFilter = (string) preg_replace('/[\s\-_]+/', '', $filter);
+
+                return $compactFilter !== '' && str_contains($compactHaystack, $compactFilter);
             });
 
             if ($brandMatched) {
@@ -388,6 +398,7 @@ class PmExcelTemplateService
 
         $fields = $report->form_snapshot['fields'] ?? [];
         $answers = $report->answers ?? [];
+        $groupedNotes = [];
 
         foreach ($fields as $field) {
             $key = $field['key'] ?? '';
@@ -396,7 +407,7 @@ class PmExcelTemplateService
             }
             $entry = $answers[$key] ?? [];
             $rawVal = is_array($entry) ? (string) ($entry['value'] ?? '') : (string) $entry;
-            $noteVal = is_array($entry) ? (string) ($entry['note'] ?? '') : '';
+            $noteVal = is_array($entry) ? trim((string) ($entry['note'] ?? '')) : '';
 
             $displayVal = $rawVal;
             if (($field['type'] ?? '') === 'number' && $rawVal !== '' && ! empty($field['unit'])) {
@@ -413,6 +424,23 @@ class PmExcelTemplateService
                 $map[$c] = $displayVal;
                 $map[$c.' catatan'] = $noteVal;
             }
+
+            $noteTag = trim((string) ($field['note_tag'] ?? ''));
+            if ($noteTag !== '') {
+                $noteCanon = $this->canonicalKey($noteTag);
+                if ($noteCanon !== '') {
+                    if (! array_key_exists($noteCanon, $groupedNotes)) {
+                        $groupedNotes[$noteCanon] = [];
+                    }
+                    if ($noteVal !== '' && ! in_array($noteVal, $groupedNotes[$noteCanon], true)) {
+                        $groupedNotes[$noteCanon][] = $noteVal;
+                    }
+                }
+            }
+        }
+
+        foreach ($groupedNotes as $noteCanon => $notesList) {
+            $map[$noteCanon] = implode('; ', $notesList);
         }
 
         return $map;
@@ -439,6 +467,14 @@ class PmExcelTemplateService
             foreach ($candidates as $c) {
                 $lookup[$c] = $info;
                 $lookup[$c.' catatan'] = $info;
+            }
+
+            $noteTag = trim((string) ($field['note_tag'] ?? ''));
+            if ($noteTag !== '') {
+                $noteCanon = $this->canonicalKey($noteTag);
+                if ($noteCanon !== '') {
+                    $lookup[$noteCanon] = $info;
+                }
             }
         }
 

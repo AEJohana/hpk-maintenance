@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\Machine;
+use App\Models\PmReport;
+use App\Models\PmSchedule;
 use App\Models\ReminderSetting;
 use App\Services\Access;
 use App\Services\DailyReminderService;
@@ -24,7 +26,9 @@ class ReminderController extends Controller
     public function edit(DailyReminderService $service)
     {
         $user = auth()->user();
-        abort_unless($user->is_admin || $user->can('schedules.update'), 403);
+        $canEditDaily = $user->is_admin || $user->can('schedules.update');
+        $canEditPm = $canEditDaily || $user->can('pm.forms.manage') || $user->can('pm.approve');
+        abort_unless($canEditDaily || $canEditPm, 403);
 
         $branchId = $this->resolveBranchId($user);
         $setting = ReminderSetting::forBranch($branchId);
@@ -59,17 +63,85 @@ class ReminderController extends Controller
         ];
 
         $repeatPresets = [15, 30, 45, 60, 90, 120];
+        $pmLeadPresets = [3, 5, 7, 14];
+        $pmRepeatPresets = [15, 30, 60, 120];
         $myStatus = $service->statusFor($user);
+
+        // Ringkasan Preventive Maintenance untuk panel konfigurasi PM
+        $pmLeadDays = max(1, min(30, (int) ($setting->pm_lead_days ?? 7)));
+        $pmActiveScope = Access::scope(PmSchedule::query())
+            ->where('active', true)
+            ->whereHas('machine', fn ($mq) => $mq->where('active', true))
+            ->whereHas('pmForm', fn ($fq) => $fq->where('active', true));
+
+        $pmStats = [
+            'overdue' => (clone $pmActiveScope)->whereDate('next_due_date', '<', $today->toDateString())->count(),
+            'due_today' => (clone $pmActiveScope)->whereDate('next_due_date', '=', $today->toDateString())->count(),
+            'upcoming' => (clone $pmActiveScope)
+                ->whereDate('next_due_date', '>', $today->toDateString())
+                ->whereDate('next_due_date', '<=', $today->copy()->addDays($pmLeadDays)->toDateString())
+                ->count(),
+            'waiting_examination' => Access::scope(PmReport::query())->where('status', PmReport::STATUS_WAITING_EXAMINATION)->count(),
+            'waiting_approval' => Access::scope(PmReport::query())->where('status', PmReport::STATUS_WAITING_APPROVAL)->count(),
+        ];
 
         return view('admin.reminders', compact(
             'setting',
             'weekdayLabels',
             'repeatPresets',
+            'pmLeadPresets',
+            'pmRepeatPresets',
             'dueToday',
             'completedToday',
             'pendingToday',
-            'myStatus'
+            'myStatus',
+            'pmStats',
+            'canEditDaily',
+            'canEditPm'
         ));
+    }
+
+    public function updatePm(Request $request)
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user->is_admin || $user->can('schedules.update') || $user->can('pm.forms.manage') || $user->can('pm.approve'),
+            403
+        );
+
+        $validated = $request->validate([
+            'pm_enabled' => 'nullable|boolean',
+            'pm_lead_days' => 'required|integer|min:1|max:30',
+            'pm_repeat_minutes' => 'required|integer|min:5|max:240',
+            'pm_sound_enabled' => 'nullable|boolean',
+            'pm_notify_approval' => 'nullable|boolean',
+        ]);
+
+        $branchId = $this->resolveBranchId($user);
+        $pmPayload = [
+            'pm_enabled' => $request->boolean('pm_enabled'),
+            'pm_lead_days' => (int) $validated['pm_lead_days'],
+            'pm_repeat_minutes' => (int) $validated['pm_repeat_minutes'],
+            'pm_sound_enabled' => $request->boolean('pm_sound_enabled'),
+            'pm_notify_approval' => $request->boolean('pm_notify_approval'),
+        ];
+
+        $existing = ReminderSetting::where('branch_id', $branchId)->first();
+        if ($existing) {
+            $existing->forceFill($pmPayload)->save();
+            $setting = $existing;
+        } else {
+            $setting = ReminderSetting::create(array_merge(
+                ReminderSetting::defaults($branchId),
+                $pmPayload
+            ));
+        }
+
+        ActivityLog::record($setting, 'pm_reminder_settings_updated', $pmPayload);
+
+        return redirect()
+            ->route('admin.reminders.edit')
+            ->with('success', 'Pengaturan pengingat & notifikasi Preventive Maintenance berhasil disimpan.');
     }
 
     public function update(Request $request)

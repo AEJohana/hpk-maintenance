@@ -869,4 +869,269 @@
             }
         });
     }
+
+    // 14. PM Reminder Presets, Bulk Schedule Form Controls & Role-Scoped PM Notification Engine
+    Array.from(document.querySelectorAll('.js-pm-lead-preset')).forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const input = document.getElementById('pm-lead-days');
+            if (input && btn.dataset.days) {
+                input.value = btn.dataset.days;
+            }
+        });
+    });
+
+    Array.from(document.querySelectorAll('.js-pm-repeat-preset')).forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const input = document.getElementById('pm-repeat-minutes');
+            if (input && btn.dataset.minutes) {
+                input.value = btn.dataset.minutes;
+            }
+        });
+    });
+
+    const bulkModeSelect = document.getElementById('pm-bulk-mode');
+    if (bulkModeSelect) {
+        const syncBulkModeFields = () => {
+            const mode = bulkModeSelect.value;
+            const monthWrap = document.querySelector('.js-bulk-month-wrap');
+            const weekWrap = document.querySelector('.js-bulk-week-wrap');
+            const dateWrap = document.querySelector('.js-bulk-date-wrap');
+            const spreadWrap = document.querySelector('.js-bulk-spread-wrap');
+            if (monthWrap) monthWrap.hidden = mode === 'exact_date';
+            if (weekWrap) weekWrap.hidden = mode !== 'week_slot';
+            if (dateWrap) dateWrap.hidden = mode !== 'exact_date';
+            if (spreadWrap) spreadWrap.hidden = mode !== 'distribute_4_weeks';
+        };
+        bulkModeSelect.addEventListener('change', syncBulkModeFields);
+        syncBulkModeFields();
+    }
+
+    const pmBanner = document.getElementById('js-pm-notification-banner');
+    if (pmBanner && pmBanner.dataset.endpoint) {
+        const pmEndpoint = pmBanner.dataset.endpoint;
+        const pmUserId = pmBanner.dataset.userId || '0';
+        const pmTitleEl = pmBanner.querySelector('.js-pm-notif-title');
+        const pmUrgentEl = pmBanner.querySelector('.js-pm-notif-urgent');
+        const pmMessageEl = pmBanner.querySelector('.js-pm-notif-message');
+        const pmChipsEl = pmBanner.querySelector('.js-pm-notif-chips');
+        const pmPrimaryLink = pmBanner.querySelector('.js-pm-notif-primary-link');
+        const pmScanLink = pmBanner.querySelector('.js-pm-notif-scan-link');
+        const pmSnoozeBtn = pmBanner.querySelector('.js-pm-notif-snooze');
+        const pmNavBadges = Array.from(document.querySelectorAll('.js-pm-nav-badge'));
+
+        let latestPm = null;
+        let pmLastFetchAt = 0;
+        let pmNextTimer = null;
+
+        const pmKeys = {
+            fingerprint: `hpk_pm_fp_${pmUserId}`,
+            lastNotified: `hpk_pm_last_${pmUserId}`,
+            snoozeUntil: `hpk_pm_snooze_${pmUserId}`,
+        };
+
+        const pmReadStr = (key) => {
+            try { return localStorage.getItem(key) || ''; } catch (e) { return ''; }
+        };
+        const pmReadNum = (key) => {
+            try { return parseInt(localStorage.getItem(key) || '0', 10) || 0; } catch (e) { return 0; }
+        };
+        const pmWriteVal = (key, val) => {
+            try { localStorage.setItem(key, String(val)); } catch (e) {}
+        };
+
+        const syncPmNavBadges = (count) => {
+            pmNavBadges.forEach((badge) => {
+                badge.textContent = String(count);
+                badge.setAttribute('aria-label', `${count} notifikasi PM menunggu tindakan`);
+                badge.hidden = count <= 0;
+            });
+        };
+
+        const showPmBrowserNotification = async (title, body, targetUrl, isUrgent) => {
+            if (!('Notification' in window) || Notification.permission !== 'granted') {
+                return false;
+            }
+            const options = {
+                body,
+                icon: '/icons/icon-192.png',
+                badge: '/icons/icon-192.png',
+                tag: 'hpk-pm-notification',
+                renotify: true,
+                requireInteraction: Boolean(isUrgent),
+                vibrate: isUrgent ? [250, 100, 250] : [200, 100, 200],
+                data: { url: targetUrl || '/pm/schedules' },
+            };
+            try {
+                if ('serviceWorker' in navigator) {
+                    const reg = await navigator.serviceWorker.ready;
+                    if (reg && typeof reg.showNotification === 'function') {
+                        await reg.showNotification(title, options);
+                        return true;
+                    }
+                }
+            } catch (e) {}
+            try {
+                const notif = new Notification(title, options);
+                notif.onclick = () => {
+                    window.focus();
+                    if (targetUrl) window.location.href = targetUrl;
+                    notif.close();
+                };
+                return true;
+            } catch (e) {
+                return false;
+            }
+        };
+
+        const schedulePmCheck = (delayMs) => {
+            if (pmNextTimer) clearTimeout(pmNextTimer);
+            const bounded = Math.max(5000, Math.min(delayMs, 3600000));
+            pmNextTimer = setTimeout(() => pollPm(true), bounded);
+        };
+
+        const renderPm = (data) => {
+            latestPm = data;
+            if (!data || !data.eligible) {
+                pmBanner.hidden = true;
+                return;
+            }
+
+            syncPmNavBadges(Number(data.badge_count || 0));
+
+            if (!data.has_notifications) {
+                pmBanner.hidden = true;
+                pmBanner.classList.remove('is-urgent');
+                return;
+            }
+
+            const nowMs = Date.now();
+            const repeatMins = Math.max(5, Number(data.config?.repeat_minutes || 60));
+            const repeatMs = repeatMins * 60 * 1000;
+            const prevFp = pmReadStr(pmKeys.fingerprint);
+            const curFp = String(data.fingerprint || '');
+            const hasNewOrChanged = curFp !== '' && curFp !== prevFp;
+            const snoozeUntil = hasNewOrChanged ? 0 : pmReadNum(pmKeys.snoozeUntil);
+            const lastNotified = hasNewOrChanged ? 0 : pmReadNum(pmKeys.lastNotified);
+            const isUrgent = Boolean(data.is_urgent);
+            const overdueCount = Number(data.schedule_summary?.overdue_count || 0);
+            const dueTodayCount = Number(data.schedule_summary?.due_today_count || 0);
+            const schedAlerts = Number(data.schedule_summary?.total_alerts || 0);
+
+            pmBanner.classList.toggle('is-urgent', isUrgent);
+            if (pmTitleEl) pmTitleEl.textContent = data.title || 'Pengingat Preventive Maintenance';
+            if (pmUrgentEl) {
+                if (overdueCount > 0) {
+                    pmUrgentEl.textContent = `${overdueCount} Terlambat`;
+                    pmUrgentEl.className = 'badge rejected js-pm-notif-urgent';
+                    pmUrgentEl.hidden = false;
+                } else if (dueTodayCount > 0) {
+                    pmUrgentEl.textContent = `${dueTodayCount} Jatuh Tempo Hari Ini`;
+                    pmUrgentEl.className = 'badge nav-badge-amber js-pm-notif-urgent';
+                    pmUrgentEl.hidden = false;
+                } else {
+                    pmUrgentEl.hidden = true;
+                }
+            }
+            if (pmMessageEl) pmMessageEl.textContent = data.body || '';
+            if (pmPrimaryLink) {
+                pmPrimaryLink.href = data.urls?.target || '/pm/schedules';
+                pmPrimaryLink.textContent = data.urls?.primary_label || 'Buka Jadwal PM';
+            }
+            if (pmScanLink) {
+                pmScanLink.href = data.urls?.scan || '/pm/scan';
+                pmScanLink.hidden = schedAlerts <= 0;
+            }
+            if (pmSnoozeBtn) {
+                const label = repeatMins === 60 ? '1 Jam' : (repeatMins === 120 ? '2 Jam' : `${repeatMins} Menit`);
+                pmSnoozeBtn.textContent = `Ingatkan ${label} Lagi`;
+            }
+
+            if (pmChipsEl) {
+                pmChipsEl.innerHTML = '';
+                const items = Array.isArray(data.items) ? data.items.slice(0, 4) : [];
+                items.forEach((item) => {
+                    const a = document.createElement('a');
+                    a.href = item.url || '/pm/schedules';
+                    const urgentChip = item.status === 'overdue';
+                    a.className = 'pm-notif-chip' + (urgentChip ? ' is-urgent' : '');
+                    if (item.kind === 'approval') {
+                        a.textContent = `${item.report_code} · ${item.machine_code} (${item.status_label})`;
+                    } else {
+                        a.textContent = `${item.machine_code} · ${item.period_label} · M${item.week_of_month} (${item.status_label})`;
+                    }
+                    pmChipsEl.appendChild(a);
+                });
+                pmChipsEl.hidden = items.length === 0;
+            }
+
+            syncPermissionUi();
+
+            if (snoozeUntil > nowMs) {
+                pmBanner.hidden = true;
+                schedulePmCheck(snoozeUntil - nowMs + 1000);
+                return;
+            }
+
+            pmBanner.hidden = false;
+
+            const dueForAlert = hasNewOrChanged || lastNotified === 0 || (nowMs - lastNotified) >= repeatMs;
+            if (dueForAlert) {
+                pmWriteVal(pmKeys.fingerprint, curFp);
+                pmWriteVal(pmKeys.lastNotified, nowMs);
+                if (hasNewOrChanged) pmWriteVal(pmKeys.snoozeUntil, 0);
+                if (data.config?.sound_enabled) {
+                    playReminderChime();
+                }
+                showPmBrowserNotification(
+                    data.title || 'Pengingat Preventive Maintenance',
+                    data.body || 'Ada jadwal atau approval Preventive Maintenance yang perlu ditindaklanjuti.',
+                    data.urls?.target || '/pm/schedules',
+                    isUrgent
+                );
+                schedulePmCheck(repeatMs + 1000);
+            } else {
+                schedulePmCheck((lastNotified + repeatMs) - nowMs + 1000);
+            }
+        };
+
+        const pollPm = async (force = false) => {
+            const nowMs = Date.now();
+            if (!force && (nowMs - pmLastFetchAt) < 15000) return;
+            if (navigator.onLine === false) return;
+            pmLastFetchAt = nowMs;
+
+            try {
+                const res = await fetch(pmEndpoint, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                renderPm(data);
+            } catch (e) {}
+        };
+
+        pmSnoozeBtn?.addEventListener('click', () => {
+            if (!latestPm) {
+                pmBanner.hidden = true;
+                return;
+            }
+            const repeatMins = Math.max(5, Number(latestPm.config?.repeat_minutes || 60));
+            const repeatMs = repeatMins * 60 * 1000;
+            pmWriteVal(pmKeys.fingerprint, String(latestPm.fingerprint || ''));
+            pmWriteVal(pmKeys.snoozeUntil, Date.now() + repeatMs);
+            pmWriteVal(pmKeys.lastNotified, Date.now());
+            pmBanner.hidden = true;
+            schedulePmCheck(repeatMs + 1000);
+        });
+
+        pollPm(true);
+        setInterval(() => pollPm(false), 60000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                pollPm(false);
+            }
+        });
+    }
 })();

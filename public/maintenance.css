@@ -2136,7 +2136,8 @@ thead .mtc-sticky-no, thead .mtc-sticky-item { z-index: 3; background: var(--sur
 
 @media (max-width: 640px) {
     .daily-reminder-banner,
-    .ppm-notification-banner {
+    .ppm-notification-banner,
+    .pm-notification-banner {
         flex-direction: column;
         gap: 10px;
     }
@@ -2245,6 +2246,260 @@ thead .mtc-sticky-no, thead .mtc-sticky-item { z-index: 3; background: var(--sur
 .ppm-notif-chip.is-urgent {
     border-color: var(--ng-border);
     color: var(--ng);
+}
+
+/* ========================================================================== */
+/* Role-Scoped PM Schedule & Approval Notification Banner + 4-Week UI         */
+/* ========================================================================== */
+.pm-notification-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 16px;
+    padding: 14px 16px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    border-left: 4px solid var(--navy);
+    border-radius: var(--radius-lg);
+    color: var(--ink);
+    box-shadow: var(--shadow-card);
+}
+
+.pm-notification-banner.is-urgent {
+    background: var(--ng-soft);
+    border-color: var(--ng-border);
+    border-left-color: var(--ng);
+}
+
+.pm-notification-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--navy);
+    color: #FFFFFF;
+}
+
+.pm-notification-banner.is-urgent .pm-notification-icon {
+    background: var(--ng);
+}
+
+.pm-notification-body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.pm-notification-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.pm-notification-head strong {
+    font-size: 15px;
+    color: var(--navy);
+}
+
+.pm-notification-banner.is-urgent .pm-notification-head strong {
+    color: var(--ng);
+}
+
+.pm-notification-body p {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: var(--ink);
+}
+
+.pm-notification-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.pm-notif-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pm-notif-chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.pm-notif-chip.is-urgent {
+    border-color: var(--ng-border);
+    color: var(--ng);
+}
+
+.stat-link {
+    text-decoration: none;
+    color: inherit;
+    transition: border-color .15s ease, transform .15s ease;
+}
+
+.stat-link:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+}
+
+.pm-month-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.pm-month-nav-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pm-month-title {
+    font-size: 16px;
+    color: var(--navy);
+    padding: 0 6px;
+}
+
+.pm-week-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+}
+
+@media (max-width: 900px) {
+    .pm-week-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .pm-week-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.pm-week-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    text-decoration: none;
+    color: var(--ink);
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.pm-week-card:hover {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-card);
+    transform: translateY(-1px);
+}
+
+.pm-week-card.is-current {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.pm-week-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.pm-week-card-count {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--navy);
+    line-height: 1.2;
+    margin-top: 4px;
+}
+
+.pm-week-card-count span {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.pm-week-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.pm-manage-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.pm-tool-summary {
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    list-style: none;
+}
+
+.pm-tool-summary::-webkit-details-marker {
+    display: none;
+}
+
+.pm-week-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.pm-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.pm-inline-edit summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.pm-inline-edit summary::-webkit-details-marker {
+    display: none;
+}
+
+.pm-inline-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    min-width: 190px;
 }
 
 /* ========================================================================== */
@@ -2451,7 +2706,8 @@ thead .mtc-sticky-no, thead .mtc-sticky-item { z-index: 3; background: var(--sur
 .tabs a:active,
 .module-card:active,
 .check-filter-btn:active,
-.ppm-notif-chip:active {
+.ppm-notif-chip:active,
+.pm-notif-chip:active {
     transform: scale(0.97);
 }
 
@@ -2470,6 +2726,7 @@ a.is-navigating,
 .check-detail-drawer:not([hidden]),
 .daily-reminder-banner:not([hidden]),
 .ppm-notification-banner:not([hidden]),
+.pm-notification-banner:not([hidden]),
 .standby-action-details[open] .standby-inline-form {
     animation: fadeSlideIn .17s ease-out;
 }

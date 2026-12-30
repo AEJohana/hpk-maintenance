@@ -53,6 +53,7 @@ class PmFormSchema
             if ($excelTag === '') {
                 $excelTag = $label;
             }
+            $noteTag = trim((string) ($raw['note_tag'] ?? ''));
 
             $options = [];
             if ($type === 'condition') {
@@ -95,7 +96,7 @@ class PmFormSchema
                 $photoRule = 'optional';
             }
 
-            $normalized[] = [
+            $item = [
                 'key' => $key,
                 'section' => $section,
                 'label' => $label,
@@ -110,6 +111,12 @@ class PmFormSchema
                 'period_scopes' => $periodScopes,
                 'photo_rule' => $photoRule,
             ];
+
+            if ($noteTag !== '') {
+                $item['note_tag'] = $noteTag;
+            }
+
+            $normalized[] = $item;
         }
 
         return $normalized;

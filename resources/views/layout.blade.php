@@ -34,8 +34,10 @@
             $authUser = auth()->user();
             $canReview = $authUser->can('inspections.verify') || $authUser->can('inspections.revise') || $authUser->can('transfers.decide');
             $canAdmin = collect(['locations', 'machines', 'schedules', 'users'])->contains(fn ($m) => $authUser->can($m.'.view'));
+            $canConfigReminders = $authUser->is_admin || $authUser->can('schedules.update') || $authUser->can('pm.forms.manage') || $authUser->can('pm.approve');
             $hasMaintenanceGroup = $canReview || $authUser->can('ppm.view') || $authUser->can('pm.view') || $authUser->can('checklists.view');
-            $hasAdminGroup = $canAdmin || $authUser->is_admin || $authUser->can('audit.view');
+            $hasAdminGroup = $canAdmin || $canConfigReminders || $authUser->is_admin || $authUser->can('audit.view');
+            $canReceivePmNotifications = $authUser->can('pm.scan') || $authUser->can('pm.create') || $authUser->can('pm.examine') || $authUser->can('pm.approve');
         @endphp
 
         <header class="mobile-header">
@@ -151,9 +153,10 @@
                                 $navPendingPm = \App\Models\PmReport::pendingActionCountFor($authUser);
                             }
                         @endphp
-                        @if($navPendingPm)
-                            <span class="badge nav-badge-amber" aria-label="{{ $navPendingPm }} laporan PM menunggu tindakan">{{ $navPendingPm }}</span>
-                        @endif
+                        <span class="badge nav-badge-amber js-pm-nav-badge" aria-label="{{ $navPendingPm }} notifikasi PM" @if(!$navPendingPm) hidden @endif>{{ $navPendingPm }}</span>
+                    </a>
+                    <a href="{{ route('pm.schedules.index') }}" title="Jadwal PM (4 Minggu)" @if(request()->routeIs('pm.schedules.*')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'pm'])<span class="nav-label">Jadwal PM (4 Minggu)</span>
                     </a>
                 @endcan
                 @if($authUser->can('pm.forms.manage') || $authUser->can('pm.templates.manage'))
@@ -175,9 +178,9 @@
                         @include('partials.icon', ['name' => 'master'])<span class="nav-label">Administrasi</span>
                     </a>
                 @endif
-                @if($authUser->is_admin || $authUser->can('schedules.update'))
-                    <a href="{{ route('admin.reminders.edit') }}" title="Pengingat Harian" @if(request()->routeIs('admin.reminders.*')) aria-current="page" @endif>
-                        @include('partials.icon', ['name' => 'bell'])<span class="nav-label">Pengingat Harian</span>
+                @if($canConfigReminders)
+                    <a href="{{ route('admin.reminders.edit') }}" title="Pengingat &amp; Notifikasi" @if(request()->routeIs('admin.reminders.*')) aria-current="page" @endif>
+                        @include('partials.icon', ['name' => 'bell'])<span class="nav-label">Pengingat &amp; Notifikasi</span>
                     </a>
                 @endif
                 @if($authUser->is_admin)
@@ -310,6 +313,38 @@
                                 <a href="{{ route('ppm.index') }}" class="btn btn-sm js-ppm-notif-primary-link">Buka PPM</a>
                                 <button type="button" class="btn secondary btn-sm js-enable-browser-notification" hidden>Aktifkan Notifikasi HP/Browser</button>
                                 <button type="button" class="btn secondary btn-sm js-ppm-notif-snooze">Ingatkan Nanti</button>
+                            </div>
+                        </div>
+                    </section>
+                @endif
+                @if($canReceivePmNotifications)
+                    <section
+                        id="js-pm-notification-banner"
+                        class="pm-notification-banner"
+                        role="region"
+                        aria-label="Notifikasi Preventive Maintenance"
+                        aria-live="polite"
+                        data-endpoint="{{ route('pm.notifications.status') }}"
+                        data-user-id="{{ auth()->id() }}"
+                        hidden
+                    >
+                        <div class="pm-notification-icon" aria-hidden="true">
+                            @include('partials.icon', ['name' => 'pm'])
+                        </div>
+                        <div class="pm-notification-body">
+                            <div class="pm-notification-head">
+                                <strong class="js-pm-notif-title">Pengingat Preventive Maintenance</strong>
+                                <span class="badge js-pm-notif-urgent" hidden>Terlambat</span>
+                            </div>
+                            <p class="js-pm-notif-message"></p>
+                            <div class="pm-notification-chips js-pm-notif-chips" hidden></div>
+                            <div class="daily-reminder-actions">
+                                <a href="{{ route('pm.schedules.index') }}" class="btn btn-sm js-pm-notif-primary-link">Buka Jadwal PM</a>
+                                @if(auth()->user()->can('pm.scan'))
+                                    <a href="{{ route('pm.scan') }}" class="btn secondary btn-sm js-pm-notif-scan-link" hidden>Scan QR PM</a>
+                                @endif
+                                <button type="button" class="btn secondary btn-sm js-enable-browser-notification" hidden>Aktifkan Notifikasi HP/Browser</button>
+                                <button type="button" class="btn secondary btn-sm js-pm-notif-snooze">Ingatkan Nanti</button>
                             </div>
                         </div>
                     </section>

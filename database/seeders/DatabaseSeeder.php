@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             MachineSpreadsheetSeeder::class,
             DailyChecksheetTemplateSeeder::class,
+            PmCatalogSeeder::class,
         ]);
     }
 }

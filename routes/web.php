@@ -10,6 +10,7 @@ use App\Http\Controllers\MachineStandbyController;
 use App\Http\Controllers\PmExcelTemplateController;
 use App\Http\Controllers\PmFormController;
 use App\Http\Controllers\PmReportController;
+use App\Http\Controllers\PmScheduleController;
 use App\Http\Controllers\PpmController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\ReviewController;
@@ -96,6 +97,13 @@ Route::middleware(['auth', AccountAccess::class])->group(function () {
     });
     Route::prefix('pm')->name('pm.')->group(function () {
         Route::get('/', [PmReportController::class, 'index'])->name('index');
+        Route::get('/notifications/status', [PmScheduleController::class, 'notificationStatus'])->name('notifications.status');
+        Route::get('/schedules', [PmScheduleController::class, 'index'])->name('schedules.index');
+        Route::post('/schedules', [PmScheduleController::class, 'storeSingle'])->name('schedules.store');
+        Route::post('/schedules/bulk', [PmScheduleController::class, 'bulkAssign'])->name('schedules.bulk');
+        Route::post('/schedules/auto-generate', [PmScheduleController::class, 'autoGenerate'])->name('schedules.auto-generate');
+        Route::post('/schedules/{pmSchedule}', [PmScheduleController::class, 'update'])->whereNumber('pmSchedule')->name('schedules.update');
+        Route::post('/schedules/{pmSchedule}/toggle-active', [PmScheduleController::class, 'toggleActive'])->whereNumber('pmSchedule')->name('schedules.toggle-active');
         Route::get('/scan', [PmReportController::class, 'scanPage'])->name('scan');
         Route::post('/scan', [PmReportController::class, 'resolveScan'])->name('scan.resolve');
         Route::post('/scan/clear', [PmReportController::class, 'clearScan'])->name('scan.clear');
@@ -152,6 +160,7 @@ Route::middleware(['auth', AccountAccess::class])->group(function () {
         Route::get('/admin', [AdminController::class, 'index'])->name('admin');
         Route::get('/admin/reminders', [ReminderController::class, 'edit'])->name('admin.reminders.edit');
         Route::post('/admin/reminders', [ReminderController::class, 'update'])->name('admin.reminders.update');
+        Route::post('/admin/reminders/pm', [ReminderController::class, 'updatePm'])->name('admin.reminders.pm.update');
         Route::post('/admin/{type}', [AdminController::class, 'save'])->name('admin.save');
         Route::post('/admin/{type}/{id}/toggle-active', [AdminController::class, 'toggleActive'])->name('admin.toggle-active');
     });
